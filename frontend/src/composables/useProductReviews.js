@@ -3,7 +3,6 @@ import { useAuthStore } from '@/stores/user/auth';
 import reviewService from '@/services/review.service';
 import { validDetailId, reviewResponse, reviewErrors, detailId } from '@/utils/product-detail.util';
 import { userError } from '@/utils/user-error.util';
-import { notify } from '@/composables/useStorefrontNotice';
 
 export function useProductReviews(productId) {
   const auth = useAuthStore(), items = shallowRef([]), summary = shallowRef(null);
@@ -41,7 +40,7 @@ export function useProductReviews(productId) {
       const response = await reviewService.create({ user_id: owner, product_id: id, rating: Number(form.rating), comment: form.comment.trim() });
       if (!live(run, id, owner)) return;
       if (!detailId(response?.data?._id)) throw new TypeError('Review creation not confirmed');
-      form.comment = ''; state.success = 'Đã gửi đánh giá của bạn.'; notify(state.success, 'success');
+      form.comment = ''; state.success = 'Đã gửi đánh giá của bạn.';
       await load();
     } catch (cause) {
       if (!live(run, id, owner)) return;

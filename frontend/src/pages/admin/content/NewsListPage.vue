@@ -1,4 +1,5 @@
 <script setup>
+import { adminAlert, adminConfirm } from '@/services/admin-dialog.service';
 import { normalizeId } from "@/utils/id.util";
 import { normalizeNewsTags } from "@/utils/news-tags.util";
 import { computed, onMounted, ref, watch } from "vue";
@@ -92,22 +93,22 @@ async function fetchData() {
     categories.value = normalizeList(categoryRes);
   } catch (error) {
     console.error(error);
-    alert(error?.response?.data?.message || "Không thể tải bài viết");
+    (await adminAlert(error?.response?.data?.message || "Không thể tải bài viết"));
   } finally {
     loading.value = false;
   }
 }
 
 async function removeArticle(item) {
-  if (!window.confirm("Bạn có chắc muốn xóa bài viết này?\n\nDữ liệu sau khi xóa sẽ không thể khôi phục.")) return;
+  if (!(await adminConfirm("Bạn có chắc muốn xóa bài viết này?\n\nDữ liệu sau khi xóa sẽ không thể khôi phục."))) return;
 
   try {
     await newsService.remove(getId(item));
     await fetchData();
-    alert("Đã xóa bài viết");
+    (await adminAlert("Đã xóa bài viết"));
   } catch (error) {
     console.error(error);
-    alert(error?.response?.data?.message || "Không thể xóa bài viết");
+    (await adminAlert(error?.response?.data?.message || "Không thể xóa bài viết"));
   }
 }
 

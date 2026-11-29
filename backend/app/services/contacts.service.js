@@ -33,6 +33,7 @@ class ContactsService {
 
   async create(payload) {
     const document = this.extractContactData(payload);
+    document.subject ??= "";
     const session = this.client.startSession();
     let result;
     try {

@@ -1,4 +1,5 @@
 <script setup>
+import StorefrontFeedback from '@/components/user/common/StorefrontFeedback.vue';
 import { computed, onMounted, onBeforeUnmount, ref } from 'vue';
 import discountService from '@/services/discount.service';
 import { useHomeResource } from '@/composables/useHomeResource';
@@ -33,7 +34,7 @@ const { canPrevious, canNext, move } = useVoucherCarousel(rail, previous, next, 
         <VoucherCard v-for="voucher in vouchers" :key="voucher._id || voucher.code" :voucher="voucher" @notice="notice = $event" />
       </div>
       <p id="home-voucher-help" class="home-voucher-help">Kéo hoặc vuốt để xem thêm. Khi chọn vùng mã giảm giá bằng bàn phím, dùng phím mũi tên để di chuyển.</p>
-      <p class="voucher-notice" role="status" aria-live="polite" aria-atomic="true">{{ notice }}</p>
+      <StorefrontFeedback :message="notice" />
     </div>
   </section>
 </template>

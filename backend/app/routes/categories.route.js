@@ -19,7 +19,7 @@ router.post(
   authMiddleware,
   canManageCategories,
   uploadCategoryImage.single("image"),
-  validate({ body: createCategorySchema }),
+  validate({ body: createCategorySchema, cleanupImages: true }),
   categories.create,
 );
 router.get("/:slug", categories.findOne);
@@ -29,7 +29,7 @@ router.put(
   canManageCategories,
   validate({ params: idParamSchema }),
   uploadCategoryImage.single("image"),
-  validate({ body: updateCategorySchema }),
+  validate({ body: updateCategorySchema, cleanupImages: true }),
   categories.update,
 );
 router.delete(

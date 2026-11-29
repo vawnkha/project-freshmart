@@ -1,4 +1,5 @@
 <script setup>
+import StorefrontFeedback from '@/components/user/common/StorefrontFeedback.vue';
 import { userError } from "@/utils/user-error.util";
 import { useAuthRequestContext } from "@/components/user/auth/useAuthRequestContext";
 import AuthPanel from "@/components/user/common/AuthPanel.vue";
@@ -74,9 +75,7 @@ async function handleForgotPassword() {
           {{ errorMessage }}
         </div>
       </div>
-      <div v-if="successMessage" class="alert alert-success" role="status">
-        {{ successMessage }}
-      </div>
+      <StorefrontFeedback :message="successMessage || (emailSchema.safeParse(email).success ? errorMessage : '')" :type="successMessage ? 'success' : 'error'" />
       <button
         type="submit"
         class="btn btn-primary btn-block"

@@ -83,6 +83,17 @@ const ordersError = ref("");
 const addressesError = ref("");
 const orders = ref([]);
 const orderNotifications = ref([]);
+// Batch notices are historical records. Only show their delivery warning while
+// the current order still has an active, blocked delivery obligation.
+const activeOrderNotifications = computed(() => {
+  const currentOrders = new Map(orders.value.map(order => [order.id, order]));
+  return orderNotifications.value.filter(notification => {
+    if (notification.type !== 'order_issue') return true;
+    if (loadingOrders.value || ordersError.value) return false;
+    const order = currentOrders.get(normalizeId(notification.data?.orderId || notification.data?.order_id));
+    return !!order?.deliveryAlert?.blocked && ['awaiting_payment', 'pending', 'processing', 'confirmed'].includes(order.rawStatus);
+  });
+});
 const addresses = ref([]);
 
 const newAddressForm = reactive({
@@ -209,12 +220,13 @@ async function fetchOrders() {
 }
 
 async function fetchOrderNotifications() {
-  if (!accountReady()) return;
+  const token = beginRequest('order-notifications');
+  if (!token) return;
   try {
     const response = await notificationService.getMine();
-    orderNotifications.value = Array.isArray(response?.items) ? response.items : [];
+    if (isCurrent(token)) orderNotifications.value = Array.isArray(response?.items) ? response.items : [];
   } catch {
-    orderNotifications.value = [];
+    if (isCurrent(token)) orderNotifications.value = [];
   }
 }
 
@@ -483,7 +495,7 @@ onBeforeUnmount(()=>{accountDisposed=true;++loadGeneration;clearAccount();});
             <ProfileOrdersTab
               v-else-if="activeTab === 'orders' && !selectedOrder"
               :orders="orders"
-              :notifications="orderNotifications"
+              :notifications="activeOrderNotifications"
               :loading="loadingOrders"
               :error="ordersError"
               @retry="fetchOrders"
@@ -493,7 +505,7 @@ onBeforeUnmount(()=>{accountDisposed=true;++loadGeneration;clearAccount();});
             <ProfileOrderDetailTab
               v-else-if="activeTab === 'orders' && selectedOrder"
               :order="selectedOrder"
-              :notifications="orderNotifications"
+              :notifications="activeOrderNotifications"
               :saving="orderActionPending"
               @back-to-orders="backToOrders"
               @cancel-order="cancelOrder"

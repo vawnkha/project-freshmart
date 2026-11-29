@@ -1,4 +1,5 @@
 <script setup>
+import StorefrontFeedback from '@/components/user/common/StorefrontFeedback.vue';
 import { userError, userFieldErrors } from "@/utils/user-error.util";
 import PasswordField from "@/components/user/auth/PasswordField.vue";
 import { useAuthRequestContext } from "@/components/user/auth/useAuthRequestContext";
@@ -67,13 +68,7 @@ async function handleResetPassword() {
     successMessage.value = res.message || "Đặt lại mật khẩu thành công";
 
     redirectTimer = setTimeout(() => {
-      router.push({
-        path: "/login",
-        query: {
-          status: "success",
-          message: "Đặt lại mật khẩu thành công. Vui lòng đăng nhập.",
-        },
-      });
+      router.push("/login");
     }, 5000);
   } catch (error) {
     if (disposed || version !== requestVersion || !requestContext.current(context)) return;
@@ -96,7 +91,7 @@ async function handleResetPassword() {
         ><PasswordField
           id="reset-password"
           v-model="resetForm.newPassword" :disabled="loading"
-          
+
           autocomplete="new-password" aria-required="true"
           :aria-invalid="!!errors.newPassword"
           aria-describedby="reset-password-error"
@@ -108,19 +103,15 @@ async function handleResetPassword() {
         ><PasswordField
           id="reset-confirm"
           v-model="resetForm.confirmPassword" :disabled="loading"
-          
+
           autocomplete="new-password" aria-required="true"
           :aria-invalid="!!errors.confirmPassword"
           aria-describedby="reset-confirm-error"
         />
         <p id="reset-confirm-error" class="form-error form-error--field" aria-live="polite">{{ errors.confirmPassword }}</p>
       </div>
-      <div v-if="errorMessage" class="alert alert-danger" role="alert">
-        {{ errorMessage }}
-      </div>
-      <div v-if="successMessage" class="alert alert-success" role="status">
-        {{ successMessage }}
-      </div>
+
+
       <button
         type="submit"
         class="btn btn-primary btn-block"
@@ -131,6 +122,7 @@ async function handleResetPassword() {
       <div class="link">
         <router-link to="/login">Quay lại đăng nhập</router-link>
       </div>
+      <StorefrontFeedback :message="errorMessage || successMessage" :type="errorMessage ? 'error' : 'success'" />
     </form></AuthPanel
   >
 </template>

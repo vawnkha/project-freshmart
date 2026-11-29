@@ -1,4 +1,5 @@
 <script setup>
+import StorefrontFeedback from '@/components/user/common/StorefrontFeedback.vue';
 import { productPath } from "@/utils/product-route.util";
 import { computed, ref, watch, onBeforeUnmount } from 'vue';
 import { useAuthStore } from '@/stores/user/auth';
@@ -13,12 +14,14 @@ import SageLoading from '@/components/user/sage/SageLoading.vue';
 import SageEmptyState from '@/components/user/sage/SageEmptyState.vue';
 import SageErrorState from '@/components/user/sage/SageErrorState.vue';
 import ResponsiveImage from '@/components/user/common/ResponsiveImage.vue';
+import ExpirySelectionSummary from '@/components/user/product/ExpirySelectionSummary.vue';
+import products from '@/services/product.service';
 defineProps({ modelValue: Boolean, id: String });
 const emit = defineEmits(['update:modelValue', 'closed', 'navigate']);
 const auth = useAuthStore(), cart = useCartStore();
 const state = ref({ busy: false, error: '', notice: '', loaded: false });
 let disposed = false;
-const controller = createMiniCartController({ cart, userId: () => auth.isLoggedIn ? auth.userId : '', publish: value => { state.value = value; } });
+const controller = createMiniCartController({ cart, userId: () => auth.isLoggedIn ? auth.userId : '', purchaseOptions: (id, quantity) => products.purchaseOptions(id, quantity), publish: value => { state.value = value; } });
 const busy = computed(() => state.value.busy || cart.loading);
 const mutationsDisabled = computed(() => !auth.isLoggedIn || !normalizeId(auth.userId) || busy.value || !state.value.loaded || !!state.value.error || cart.mutation.uncertain);
 const unknownStockMessage = 'Chưa xác minh được tồn kho của sản phẩm. Vui lòng tải lại giỏ hàng để kiểm tra.';
@@ -61,14 +64,15 @@ function total(item) { const value = item.line_total ?? item.subtotal; return va
       <SageLoading v-if="busy" label="Đang cập nhật giỏ hàng…" />
       <SageErrorState v-if="state.error || cart.mutation.uncertain || hasUnknownStock" title="Cần kiểm tra lại giỏ hàng" heading-tag="h3" :description="cart.mutation.uncertain ? cart.mutation.error : state.error || unknownStockMessage" :loading="busy" retry-label="Tải lại giỏ hàng" @retry="controller.refresh" />
       <SageButton v-if="cart.mutation.uncertain && cart.mutation.fresh" :disabled="busy" @click="cart.acknowledgeMutation()">Đã kiểm tra, tiếp tục</SageButton>
-      <p v-if="state.notice" role="status" class="shell-cart-notice">{{ state.notice }}</p>
+      <StorefrontFeedback :message="state.notice" />
       <SageEmptyState v-if="!busy && state.loaded && !state.error && !cart.items.length" title="Giỏ hàng đang trống" heading-tag="h3" description="Khám phá sản phẩm phù hợp với nhu cầu ao nuôi."><router-link to="/products" class="sage-button" @click="emit('navigate')">Khám phá sản phẩm</router-link></SageEmptyState>
       <ul v-if="cart.items.length" class="shell-cart-lines" :aria-busy="busy">
-        <li v-for="item in cart.items" :key="item.product_id" class="shell-cart-line">
+        <li v-for="item in cart.items" :key="item.lineKey || item.product_id" class="shell-cart-line">
           <ResponsiveImage :src="item.thumbnail || item.image" :alt="item.name || 'Sản phẩm'" />
           <div class="shell-cart-info">
             <router-link v-if="normalizeId(item.product_id)" :to="productPath(item)" class="shell-cart-name" @click="emit('navigate')">{{ item.name || 'Sản phẩm' }}</router-link><span v-else class="shell-cart-name">{{ item.name || 'Sản phẩm không còn khả dụng' }}</span>
             <p class="shell-cart-unit">{{ productPrice(item) === null ? 'Chưa có giá' : formatMoney(productPrice(item)) }}<span v-if="item.unit"> / {{ item.unit }}</span></p>
+            <ExpirySelectionSummary v-if="item.expiryChoice" :choice="item.expiryChoice" :quote="item.expiryQuote" />
             <p v-if="lineProblem(item)" class="shell-cart-problem">{{ lineProblem(item) }}</p>
             <div class="shell-cart-controls">
               <div class="shell-quantity" role="group" :aria-label="'Số lượng ' + item.name">

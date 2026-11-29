@@ -7,9 +7,12 @@
   "type": "commonjs",
   "main": "server.js",
   "scripts": {
+    "demo:subscription-stock": "node scripts/demo-subscription-stock.cjs",
     "start": "nodemon server.js",
     "test": "node --test",
     "lint": "eslint app app.js server.js scripts test",
+    "uploads:audit": "node scripts/cleanup-uploads.js --dry-run",
+    "uploads:cleanup": "node scripts/cleanup-uploads.js --cleanup",
     "migrate:product-ownership": "node scripts/migrate-product-ownership.js",
     "migrate:inventory-expiry": "node scripts/migrate-inventory-expiry.js",
     "migrate:security-indexes": "node scripts/migrate-security-indexes.js",

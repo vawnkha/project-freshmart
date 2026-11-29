@@ -1,4 +1,5 @@
 <script setup>
+import { adminConfirm, adminAlert } from '@/services/admin-dialog.service';
 import { computed, onMounted, reactive, ref } from "vue";
 import contactService from "@/services/contact.service";
 import { useAuthStore } from "@/stores/user/auth";
@@ -26,10 +27,10 @@ const canReplyContacts = computed(() =>
 const canDeleteContacts = computed(() => hasPermission(authStore, "contact:delete"));
 async function deleteSelectedContact() {
   if (!canDeleteContacts.value || deleting.value || !selectedContact.value) return;
-  if (!window.confirm("Xóa liên hệ này? Liên hệ có thông báo tham chiếu sẽ được hệ thống bảo vệ.")) return;
+  if (!(await adminConfirm("Xóa liên hệ này? Liên hệ có thông báo tham chiếu sẽ được hệ thống bảo vệ."))) return;
   deleting.value = true;
   try { await contactService.delete(selectedContact.value._id); await fetchContacts(); }
-  catch (error) { alert(error?.response?.data?.message || "Không thể xóa liên hệ"); }
+  catch (error) { (await adminAlert(error?.response?.data?.message || "Không thể xóa liên hệ")); }
   finally { deleting.value = false; }
 }
 
@@ -72,7 +73,7 @@ async function fetchContacts() {
       selectedContact.value = null;
     }
   } catch (error) {
-    alert(error?.response?.data?.message || "Không thể tải danh sách liên hệ");
+    (await adminAlert(error?.response?.data?.message || "Không thể tải danh sách liên hệ"));
   } finally {
     loading.value = false;
   }
@@ -119,9 +120,9 @@ function selectContact(item) {
   reply.body = item.admin_reply || "";
 }
 
-function openReplyBox() {
+async function openReplyBox() {
   if (!canReplyContacts.value) {
-    alert("Ban khong co quyen phan hoi lien he");
+    (await adminAlert("Ban khong co quyen phan hoi lien he"));
     return;
   }
 
@@ -137,14 +138,14 @@ function closeReplyBox() {
 
 async function sendReply() {
   if (!canReplyContacts.value) {
-    alert("Ban khong co quyen phan hoi lien he");
+    (await adminAlert("Ban khong co quyen phan hoi lien he"));
     return;
   }
 
   if (!selectedContact.value) return;
 
   if (!reply.body.trim()) {
-    alert("Vui lòng nhập nội dung phản hồi");
+    (await adminAlert("Vui lòng nhập nội dung phản hồi"));
     return;
   }
 
@@ -155,7 +156,7 @@ async function sendReply() {
       admin_reply: reply.body,
     });
 
-    alert(res?.message || "Đã gửi phản hồi");
+    (await adminAlert(res?.message || "Đã gửi phản hồi"));
 
     await fetchContacts();
 
@@ -169,7 +170,7 @@ async function sendReply() {
     showReplyBox.value = false;
     reply.body = "";
   } catch (error) {
-    alert(error?.response?.data?.message || "Không thể gửi phản hồi");
+    (await adminAlert(error?.response?.data?.message || "Không thể gửi phản hồi"));
   } finally {
     sending.value = false;
   }
@@ -265,7 +266,7 @@ onMounted(fetchContacts);
                   </div>
 
                   <div class="contact-item__subject">
-                    {{ item.subject }}
+                    {{ item.subject || 'Không có chủ đề' }}
                   </div>
 
                   <div class="contact-item__preview">
@@ -302,7 +303,7 @@ onMounted(fetchContacts);
 
                 <div class="contact-detail__meta-row">
                   <div class="contact-detail__subject">
-                    {{ selectedContact.subject }}
+                    {{ selectedContact.subject || 'Không có chủ đề' }}
                   </div>
                   <div class="contact-detail__time">
                     {{ formatDateTime(selectedContact.created_at) }}

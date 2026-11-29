@@ -17,7 +17,7 @@ export function useDialogFocus(open, dialog, close, { modal = true } = {}) {
   }
   function onKeydown(event) {
     const panel = dialog.value;
-    if (!panel) return;
+    if (!panel || panel.closest('[inert]')) return;
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
@@ -46,15 +46,17 @@ export function useDialogFocus(open, dialog, close, { modal = true } = {}) {
     active = true;
     if (modal) {
       let child = panel;
-      while (child.parentElement && child.parentElement !== document.body) {
-        for (const sibling of child.parentElement.children) {
+      while (child.parentElement) {
+        const parent = child.parentElement;
+        for (const sibling of parent.children) {
           if (sibling !== child) { background.push([sibling, sibling.inert]); sibling.inert = true; }
         }
-        child = child.parentElement;
+        if (parent === document.body) break;
+        child = parent;
       }
     }
     document.addEventListener("keydown", onKeydown, true);
-    (panel.querySelector('input:not([disabled]),textarea:not([disabled])') || panel.querySelector(selector) || panel).focus({ preventScroll: true });
+    (panel.querySelector('[autofocus]') || panel.querySelector('input:not([disabled]),textarea:not([disabled])') || panel.querySelector(selector) || panel).focus({ preventScroll: true });
   }, { flush: "post" });
   onBeforeUnmount(() => { ++version; restore(); });
 }

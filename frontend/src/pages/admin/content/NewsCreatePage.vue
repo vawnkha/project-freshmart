@@ -1,4 +1,5 @@
 <script setup>
+import { adminAlert } from '@/services/admin-dialog.service';
 import "@/assets/css/admin/news-editor.css";
 import { normalizeId } from "@/utils/id.util";
 import { computed, onMounted, reactive, ref, watch } from "vue";
@@ -69,11 +70,11 @@ function validateImage(file) {
   return "";
 }
 
-function handleThumbnailChange(event) {
+async function handleThumbnailChange(event) {
   const file = event.target.files?.[0] || null;
   const message = validateImage(file);
   if (message) {
-    alert(message);
+    (await adminAlert(message));
     event.target.value = "";
     return;
   }
@@ -148,7 +149,7 @@ async function fetchCategories() {
     categories.value = normalizeList(res);
   } catch (error) {
     console.error(error);
-    alert(error?.response?.data?.message || "Không thể tải danh mục tin tức");
+    (await adminAlert(error?.response?.data?.message || "Không thể tải danh mục tin tức"));
   } finally {
     loading.value = false;
   }
@@ -159,7 +160,7 @@ async function submitForm() {
   tags.value = tagInputRef.value?.commit() || tags.value;
   const message = validateForm();
   if (message) {
-    alert(message);
+    (await adminAlert(message));
     return;
   }
 
@@ -167,11 +168,11 @@ async function submitForm() {
   try {
     await uploadThumbnailIfNeeded();
     await newsService.create(buildPayload());
-    alert("Tạo bài viết thành công");
+    (await adminAlert("Tạo bài viết thành công"));
     router.push({ name: "admin-news" });
   } catch (error) {
     console.error(error);
-    alert(error?.response?.data?.message || "Không thể tạo bài viết");
+    (await adminAlert(error?.response?.data?.message || "Không thể tạo bài viết"));
   } finally {
     saving.value = false;
   }

@@ -1,4 +1,5 @@
 <script setup>
+import { adminAlert, adminConfirm } from '@/services/admin-dialog.service';
 import { normalizeId } from "@/utils/id.util";
 import { computed, onMounted, reactive, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
@@ -327,7 +328,7 @@ async function fetchDiscounts() {
     discountsReady.value = true;
   } catch (error) {
     console.error(error);
-    alert(error?.response?.data?.message || "Không thể tải mã giảm giá");
+    (await adminAlert(error?.response?.data?.message || "Không thể tải mã giảm giá"));
   } finally {
     loading.value = false;
   }
@@ -386,10 +387,10 @@ async function submitForm() {
   try {
     if (modalMode.value === "create") {
       await discountService.create(buildPayload());
-      alert("Tạo mã giảm giá thành công");
+      (await adminAlert("Tạo mã giảm giá thành công"));
     } else {
       await discountService.update(currentId.value, buildPayload());
-      alert("Cập nhật mã giảm giá thành công");
+      (await adminAlert("Cập nhật mã giảm giá thành công"));
     }
 
     closeModal();
@@ -397,7 +398,7 @@ async function submitForm() {
   } catch (error) {
     console.error(error);
     setErrors(mapBackendValidationErrors(error));
-    alert(error?.response?.data?.message || "Không thể lưu mã giảm giá");
+    (await adminAlert(error?.response?.data?.message || "Không thể lưu mã giảm giá"));
   } finally {
     saving.value = false;
   }
@@ -410,28 +411,28 @@ async function batchSaved() {
 
 async function removeDiscount(item) {
   if (item.scope === "batch") {
-    if (stoppingBatchId.value || !window.confirm("Dừng mã giảm giá theo lô này? Các đơn đã dùng mã và lịch sử vẫn được lưu.")) return;
+    if (stoppingBatchId.value || !(await adminConfirm("Dừng mã giảm giá theo lô này? Các đơn đã dùng mã và lịch sử vẫn được lưu."))) return;
     stoppingBatchId.value = getId(item);
     try {
       await expiryService.cancel(normalizeId(item.proposalId));
       batchNotice.value = "Đã dừng mã giảm giá theo lô.";
       await fetchDiscounts();
     } catch (error) {
-      alert(error?.response?.data?.message || "Không thể dừng ưu đãi theo lô");
+      (await adminAlert(error?.response?.data?.message || "Không thể dừng ưu đãi theo lô"));
     } finally {
       stoppingBatchId.value = "";
     }
     return;
   }
-  if (!window.confirm("Bạn có chắc muốn xóa mã giảm giá này?\n\nDữ liệu sau khi xóa sẽ không thể khôi phục.")) return;
+  if (!(await adminConfirm("Bạn có chắc muốn xóa mã giảm giá này?\n\nDữ liệu sau khi xóa sẽ không thể khôi phục."))) return;
 
   try {
     await discountService.remove(getId(item));
     await fetchDiscounts();
-    alert("Đã xóa mã giảm giá");
+    (await adminAlert("Đã xóa mã giảm giá"));
   } catch (error) {
     console.error(error);
-    alert(error?.response?.data?.message || "Không thể xóa mã giảm giá");
+    (await adminAlert(error?.response?.data?.message || "Không thể xóa mã giảm giá"));
   }
 }
 

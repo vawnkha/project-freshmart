@@ -30,11 +30,11 @@ router.use(authMiddleware, canManageNews);
 
 router.route("/")
   .get(validate({ query: newsQuerySchema }), controller.findAll)
-  .post(validate({ body: createNewsSchema }), controller.create);
+  .post(validate({ body: createNewsSchema, cleanupImages: true }), controller.create);
 router
   .route("/:id")
   .get(validate({ params: newsIdParamSchema }), controller.findOne)
-  .put(validate({ params: newsIdParamSchema, body: updateNewsSchema }), controller.update)
+  .put(validate({ params: newsIdParamSchema, body: updateNewsSchema, cleanupImages: true }), controller.update)
   .delete(validate({ params: newsIdParamSchema }), controller.remove);
 
 module.exports = router;

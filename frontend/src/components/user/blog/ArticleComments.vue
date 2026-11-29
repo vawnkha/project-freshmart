@@ -1,4 +1,5 @@
 <script setup>
+import StorefrontFeedback from '@/components/user/common/StorefrontFeedback.vue';
 import { computed, nextTick, ref, toRef, watch } from "vue";
 import { useRoute } from "vue-router";
 import { useArticleComments } from "@/composables/useArticleComments";
@@ -33,11 +34,11 @@ watch([() => props.articleId, () => auth.userId, () => auth.accessToken], () => 
       <div class="article-comment-form-actions"><span>{{ form.content.length }}/1.000</span><SageButton type="submit" :loading="state.busy && !form.editId" :disabled="locked || !!form.editId">Gửi bình luận</SageButton></div>
     </form>
     <div v-else class="article-comment-login"><p>Vui lòng đăng nhập để tham gia bình luận.</p><RouterLink class="text-link" :to="{ path: '/login', query: { redirect: route.fullPath } }">Đăng nhập <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></RouterLink></div>
-    <p v-if="state.success" role="status" class="article-comment-feedback">{{ state.success }}</p>
-    <div v-if="state.sendError" role="alert" class="article-comment-feedback">
-      <p>{{ state.sendError }}</p>
+
+    <StorefrontFeedback :message="state.sendError || state.success" :type="state.sendError ? 'error' : 'success'" :persistent="state.uncertain">
+
       <template v-if="state.uncertain"><SageButton variant="secondary" :disabled="state.loading || state.busy" @click="resource.load()">Tải lại bình luận</SageButton><SageButton v-if="state.fresh" variant="ghost" :disabled="state.loading || state.busy" @click="resource.acknowledge()">Đã kiểm tra, tiếp tục</SageButton></template>
-    </div>
+    </StorefrontFeedback>
     <SageLoading v-if="state.loading" label="Đang tải bình luận" />
     <div v-if="state.error" class="article-comment-feedback" role="alert"><p>{{ state.error }}</p><SageButton variant="secondary" :disabled="locked" @click="resource.load()">Thử lại bình luận</SageButton></div>
     <p v-if="!items.length && !state.loading && !state.error" class="article-comment-empty">Chưa có bình luận. Hãy là người đầu tiên chia sẻ ý kiến.</p>

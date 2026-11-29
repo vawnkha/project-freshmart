@@ -1,4 +1,6 @@
 const ApiError = require("../api-error");
+const MongoDB = require("../utils/mongodb.util");
+const { cleanupUploadValues, requestUploadValues } = require("../utils/local-upload.util");
 
 function getIssues(error) {
   return Array.isArray(error?.issues) ? error.issues : [];
@@ -35,7 +37,8 @@ function assignRequestPart(req, part, value) {
 }
 
 function validate(validator) {
-  return (req, res, next) => {
+  return async (req, res, next) => {
+    const uploads = validator?.cleanupImages ? requestUploadValues(req) : [];
     try {
       if (validator && typeof validator === "object" && !Array.isArray(validator)) {
         const errors = [];
@@ -68,6 +71,7 @@ function validate(validator) {
         }
 
         if (errors.length) {
+          await cleanupUploadValues(MongoDB.client, uploads);
           return res.status(400).json({
             success: false,
             message: "Du lieu khong hop le",
@@ -85,6 +89,7 @@ function validate(validator) {
         new ApiError(result.statusCode || 400, result.message || "Du lieu khong hop le"),
       );
     } catch (error) {
+      await cleanupUploadValues(MongoDB.client, uploads);
       return next(error);
     }
   };

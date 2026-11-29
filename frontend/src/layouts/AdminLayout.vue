@@ -6,13 +6,14 @@ import { useRoute } from "vue-router";
 import AdminSidebar from "@/components/admin/layout/AdminSidebar.vue";
 import AdminTopbar from "@/components/admin/layout/AdminTopbar.vue";
 import AdminToastContainer from "@/components/admin/common/AdminToastContainer.vue";
+import AdminFeedbackDialog from "@/components/admin/common/AdminFeedbackDialog.vue";
 import { useAdminNotificationStore } from "@/stores/admin/notification";
 import { useAuthStore } from "@/stores/user/auth";
 import { hasAllPermissions } from "@/utils/permission.util";
 
 const route = useRoute();
 const isLoginPage = computed(() => route.name === "admin-login");
-const expiryPages = ["admin-live-chat", "admin-dashboard", "admin-inventory-expiry", "admin-inventory-expiry-detail", "admin-promotion-proposals", "admin-subscriptions", "admin-subscription-detail", "admin-order-detail"];
+const expiryPages = ["admin-notifications", "admin-live-chat", "admin-dashboard", "admin-inventory-expiry", "admin-inventory-expiry-detail", "admin-promotion-proposals", "admin-subscriptions", "admin-subscription-detail", "admin-orders", "admin-order-detail"];
 const isExpiryPage = computed(() => expiryPages.includes(route.name));
 const mobileNavigation = ref(false);
 async function toggleExpiryNavigation() {
@@ -45,6 +46,7 @@ onBeforeUnmount(() => notificationStore.resetSession());
 
 <template>
   <div class="admin-layout">
+    <AdminFeedbackDialog />
     <template v-if="isLoginPage">
       <router-view />
     </template>

@@ -5,6 +5,7 @@ const NewsRepository = require("../repositories/news.repository");
 const validator = require("../validators/news.validator");
 const { sanitizeNewsHtml } = require("../utils/content-security.util");
 const { normalizeNewsTags, escapeRegex, newsTagPattern } = require("../utils/news-tags.util");
+const { cleanupUploadValues } = require("../utils/local-upload.util");
 
 function presentNews(document) {
   return document ? {
@@ -262,11 +263,14 @@ class NewsService {
 
     const document = await this.deletion.withReferences(this.deletion.referencesFor("news", data),
       (session) => this.repository.updateById(id, data, { session }));
+    if (document) await cleanupUploadValues(this.repository.client, current);
     return presentNews(document);
   }
 
-  remove(id, options = {}) {
-    return this.deletion.remove("news", id, options);
+  async remove(id, options = {}) {
+    const document = await this.deletion.remove("news", id, options);
+    if (document) await cleanupUploadValues(this.repository.client, document);
+    return document;
   }
 }
 

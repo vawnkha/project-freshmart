@@ -27,8 +27,8 @@ class OrdersService {
     return res.data;
   }
 
-  async cancel(id) {
-    const res = await this.api.patch(`/${id}/cancel`);
+  async cancel(id, reason) {
+    const res = await this.api.patch(`/${id}/cancel`, ...(reason ? [{ reason }] : []));
     return res.data;
   }
   async returnReceived(id, reason) {

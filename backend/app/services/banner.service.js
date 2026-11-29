@@ -5,7 +5,7 @@ const BannerRepository = require("../repositories/banner.repository");
 const validator = require("../validators/banner.validator");
 const { sanitizePublicLink } = require("../utils/content-security.util");
 
-const { deleteUnreferencedUpload } = require("../utils/local-upload.util");
+const { cleanupUploadValues } = require("../utils/local-upload.util");
 
 function clean(data, options = {}) {
   const keepEmptyStringKeys = new Set(options.keepEmptyStringKeys || []);
@@ -189,17 +189,17 @@ class BannerService {
       includeCreatedAt: false,
       userId: options.userId,
     });
-    return this.deletion.withReferences(this.deletion.referencesFor("banners", data),
+    const document = await this.deletion.withReferences(this.deletion.referencesFor("banners", data),
       (session) => this.repository.updateById(id, data, { session }));
+    if (document) await cleanupUploadValues(this.repository.client, current);
+    return document;
   }
 
   async remove(id) {
     const document = await this.repository.deleteById(id);
     if (!document) return null;
 
-    await Promise.all([...new Set([document.imageUrl, document.mobileImageUrl])].map(
-      (url) => deleteUnreferencedUpload(this.repository.client, "banners", url),
-    ));
+    await cleanupUploadValues(this.repository.client, document);
     return document;
   }
 }

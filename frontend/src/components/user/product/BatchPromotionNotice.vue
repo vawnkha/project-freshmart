@@ -1,4 +1,5 @@
 <script setup>
+import StorefrontFeedback from '@/components/user/common/StorefrontFeedback.vue';
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useBatchPromotionStore } from "@/stores/user/batch-promotions";
 import { batchOfferCustomName, expiryDate, expiryDateTime, money } from "@/utils/expiry.util";
@@ -34,10 +35,11 @@ onBeforeUnmount(() => unsubscribe?.());
         <code>{{ offer.code }}</code>
         <button type="button" class="sage-button sage-button--secondary" :disabled="copying" @click="copyCode(offer.code)">Sao chép mã</button>
       </div>
-      <p v-if="copyStatus?.code === offer.code" role="status">{{ copyStatus.message }}</p>
+
       <p>Dùng mã trước {{ expiryDateTime(offer.endDate) }} (giờ Việt Nam). Mỗi đơn dùng một mã.</p>
     </template>
   </aside>
+  <StorefrontFeedback :message="copyStatus?.message" />
 </template>
 <style scoped>
 .batch-offer {

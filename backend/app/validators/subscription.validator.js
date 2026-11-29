@@ -13,14 +13,13 @@ const subscriptionBody = z.object({
   paymentMethod: z.enum(["cod", "paypal"]),
   notes: z.string().trim().max(500).default(""),
   discountCode: z.string().trim().max(50).default(""),
-  maximumTotal: z.number().int().min(1).max(1000000000),
   consent: z.literal(true),
   quoteToken: z.string().min(32).max(128).optional(),
 }).strict();
 
 const listQuery = z.object({
   status: z.enum(["active", "paused", "cancelled", "completed"]).optional(),
-  runStatus: z.enum(["scheduled", "processing", "order_created", "pending_payment", "pending_confirmation", "failed", "skipped"]).optional(),
+  runStatus: z.enum(["scheduled", "processing", "order_created", "pending_payment", "pending_confirmation", "waiting_stock", "failed", "skipped"]).optional(),
   keyword: z.string().trim().max(100).optional(),
   from: date.optional(), to: date.optional(),
   page: z.coerce.number().int().min(1).max(100000).default(1),

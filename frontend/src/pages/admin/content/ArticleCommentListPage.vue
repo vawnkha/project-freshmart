@@ -1,4 +1,5 @@
 <script setup>
+import { adminConfirm } from '@/services/admin-dialog.service';
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import AdminPagination from "@/components/admin/common/AdminPagination.vue";
 import commentService from "@/services/article-comment.service";
@@ -46,7 +47,7 @@ async function loadArticles() {
 }
 
 async function remove(comment) {
-  if (!canModerate.value || busy.value || !window.confirm("Xóa bình luận này? Thao tác không thể hoàn tác.")) return;
+  if (!canModerate.value || busy.value || !(await adminConfirm("Xóa bình luận này? Thao tác không thể hoàn tác."))) return;
   const currentGeneration = generation, context = captureAuthRequestContext();
   const current = () => !disposed && canRead.value && generation === currentGeneration && !!context?.isCurrent();
   busy.value = true;actionError.value = "";success.value = "";

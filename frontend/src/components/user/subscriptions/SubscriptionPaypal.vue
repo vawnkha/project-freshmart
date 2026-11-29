@@ -1,4 +1,5 @@
 <script setup>
+import StorefrontFeedback from '@/components/user/common/StorefrontFeedback.vue';
 import { onBeforeUnmount, ref } from 'vue';
 import { captureAuthRequestContext, useAuthStore } from '@/stores/user/auth';
 import subscriptions from '@/services/subscriptions.service';
@@ -53,4 +54,4 @@ async function open() {
 }
 onBeforeUnmount(() => { disposed = true; buttons?.close(); });
 </script>
-<template><div class="subscription-payment"><p>Chỉ thanh toán kỳ đang chọn. PayPal yêu cầu bạn phê duyệt giao dịch mới.</p><p v-if="error" role="alert" class="subscription-error">{{ error }}</p><p v-if="terminal">Giao dịch đã kết thúc. Xem trạng thái đơn và hoàn kho trong lịch sử kỳ giao.</p><SageButton v-else-if="pendingId" :loading="busy" @click="capture(pendingId)">Kiểm tra lại giao dịch PayPal đang xử lý</SageButton><SageButton v-else variant="secondary" :loading="busy" @click="open">Mở PayPal cho kỳ này</SageButton><div v-show="!pendingId&&!terminal" ref="container" class="subscription-paypal-container"></div></div></template>
+<template><div class="subscription-payment"><p>Chỉ thanh toán kỳ đang chọn. PayPal yêu cầu bạn phê duyệt giao dịch mới.</p><StorefrontFeedback :message="error" type="error" :persistent="!!pendingId" /><p v-if="terminal">Giao dịch đã kết thúc. Xem trạng thái đơn và hoàn kho trong lịch sử kỳ giao.</p><SageButton v-else-if="pendingId" :loading="busy" @click="capture(pendingId)">Kiểm tra lại giao dịch PayPal đang xử lý</SageButton><SageButton v-else variant="secondary" :loading="busy" @click="open">Mở PayPal cho kỳ này</SageButton><div v-show="!pendingId&&!terminal" ref="container" class="subscription-paypal-container"></div></div></template>

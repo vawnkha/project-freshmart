@@ -1,4 +1,5 @@
 <script setup>
+import StorefrontFeedback from '@/components/user/common/StorefrontFeedback.vue';
 import { productPath } from "@/utils/product-route.util";
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { storeToRefs } from "pinia";
@@ -25,41 +26,25 @@ const loading = ref(true);
 const error = ref("");
 const busy = ref({});
 const quantityErrors = ref({});
-const pendingQuotes = ref({});
-const quoteLoading = ref({});
-const quoteRequests = new Map();
 const lineKey = item => item.lineKey || item.product_id;
-async function prepareExpiry(item, value) {
-  if (mutationsDisabled.value) return;
-  const key = lineKey(item), ctx = context(), request = (quoteRequests.get(key) || 0) + 1;
-  quoteRequests.set(key, request);
-  const current = () => live(ctx) && quoteRequests.get(key) === request;
+async function updateExpiryQuantity(item, value) {
+  if (mutationsDisabled.value || !items.value.includes(item)) return;
+  const key = lineKey(item), ctx = context();
   quantityErrors.value[key] = '';
-  delete pendingQuotes.value[key];
   const quantity = Number(value);
   if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > 10000) {
     quantityErrors.value[key] = 'Số lượng phải là số nguyên từ 1 đến 10000.';
-    quoteLoading.value[key] = false;
     return;
   }
-  quoteLoading.value[key] = true;
+  if (quantity === Number(item.quantity) && !item.requiresReview) return;
+  busy.value[key] = true;
   try {
     const response = await products.purchaseOptions(String(item.product_id), quantity);
-    if (!current()) return;
-    const quote = response.choices.find(row => row.lineKey === key);
-    if (!quote?.canFulfill) throw new Error('Nhóm đã chọn không đủ hàng. Vui lòng chọn lại sản phẩm.');
-    pendingQuotes.value[key] = quote;
-  } catch (error) { if (current()) quantityErrors.value[key] = userError(error, 'Chưa kiểm tra được giá và hạn dùng. Vui lòng thử lại.'); }
-  finally { if (current()) quoteLoading.value[key] = false; }
-}
-async function confirmExpiry(item) {
-  const key = lineKey(item), quote = pendingQuotes.value[key] || item.expiryQuote;
-  if (!quote?.canFulfill || mutationsDisabled.value || quoteLoading.value[key]) return;
-  const ctx = context(); busy.value[key] = true; quantityErrors.value[key] = '';
-  try {
-    await cart.updateQuantity(ctx.owner, item.product_id, quote.quantity, { expiryChoice: item.expiryChoice, quoteFingerprint: quote.quoteFingerprint });
-    if (live(ctx)) delete pendingQuotes.value[key];
-  } catch (error) { if (live(ctx)) quantityErrors.value[key] = userError(error, 'Giá hoặc hạn dùng đã thay đổi. Kiểm tra lại giỏ hàng.'); }
+    if (!live(ctx)) return;
+    const quote = response.choices?.find(row => row.lineKey === key);
+    if (!quote?.canFulfill || !quote.quoteFingerprint) throw new Error('Nhóm đã chọn không đủ hàng. Vui lòng chọn lại sản phẩm.');
+    await cart.updateQuantity(ctx.owner, item.product_id, quantity, { expiryChoice: item.expiryChoice, quoteFingerprint: quote.quoteFingerprint });
+  } catch (error) { if (live(ctx) && !cart.mutation.uncertain) quantityErrors.value[key] = userError(error, 'Chưa cập nhật được số lượng, giá và hạn dùng. Vui lòng thử lại.'); }
   finally { if (live(ctx)) busy.value[key] = false; }
 }
 const confirmClear = ref(false);
@@ -70,8 +55,6 @@ const live = ctx => !disposed && ctx.owner === auth.userId && ctx.version === ca
 const pending = computed(() => loading.value || cart.loading || clearing.value || Object.values(busy.value).some(Boolean));
 const mutationsDisabled = computed(() => pending.value || !!error.value || cart.mutation.uncertain || !auth.userId);
 function problem(item) {
-  if (item.requiresReview) return item.choiceError || 'Giá hoặc hạn dùng đã thay đổi. Vui lòng xác nhận lại.';
-  if (pendingQuotes.value[item.lineKey]) return 'Kiểm tra và xác nhận giá, hạn dùng mới.';
   if (catalogStock(item) === null) return 'Chưa xác định tồn kho. Tải lại giỏ hàng để kiểm tra.';
   return cartLineProblem(item);
 }
@@ -90,7 +73,7 @@ const insufficient = computed(() =>
   items.value.some(
     (item) =>
       problem(item) ||
-      quantityErrors.value[lineKey(item)] || quoteLoading.value[lineKey(item)] ||
+      quantityErrors.value[lineKey(item)] ||
       busy.value[lineKey(item)],
   ),
 );
@@ -102,6 +85,7 @@ async function loadCart() {
   error.value = "";
   try {
     await cart.fetchCart(ctx.owner);
+    if (live(ctx) && request === readRequest) await cart.refreshExpiryChoices(ctx.owner);
     if (live(ctx) && request === readRequest) quantityErrors.value = {};
   } catch {
     if (live(ctx) && request === readRequest) error.value = "Không thể tải giỏ hàng. Vui lòng thử lại.";
@@ -115,7 +99,7 @@ function acceptConfirmedQuantity(item, value) {
   if (!mutationsDisabled.value && Number(value) === Number(item.quantity)) quantityErrors.value[lineKey(item)] = '';
 }
 async function updateQuantity(item, value) {
-  if (item.expiryChoice) { await prepareExpiry(item, value); return; }
+  if (item.expiryChoice) { await updateExpiryQuantity(item, value); return; }
   const qty = Number(value);
   const id = item.product_id;
   if (mutationsDisabled.value) return;
@@ -151,7 +135,7 @@ async function remove(id, lineKey) {
   busy.value[id] = true;
   try {
     await cart.removeFromCart(ctx.owner, id, ...(lineKey ? [lineKey] : []));
-    if (live(ctx) && lineKey) { quoteRequests.set(lineKey, (quoteRequests.get(lineKey) || 0) + 1); delete pendingQuotes.value[lineKey]; delete quoteLoading.value[lineKey]; delete quantityErrors.value[lineKey]; }
+    if (live(ctx) && lineKey) delete quantityErrors.value[lineKey];
   } catch {
     if (live(ctx) && !cart.mutation.uncertain) { actionError.value = 'Không thể xóa sản phẩm. Vui lòng thử lại.'; notify(actionError.value, 'error'); }
   } finally {
@@ -173,7 +157,6 @@ async function clear() {
 async function cancelClear() { confirmClear.value = false; await nextTick(); if (!disposed && !document.querySelector('dialog[open]')) clearTrigger.value?.focus({ preventScroll: true }); }
 watch(() => cart.ownerVersion, () => {
   ++generation; ++readRequest; busy.value = {}; quantityErrors.value = {}; confirmClear.value = false;
-  quoteRequests.clear(); pendingQuotes.value = {}; quoteLoading.value = {};
   clearing.value = false; error.value = ''; actionError.value = ''; loading.value = !!auth.userId;
   // The store increments its epoch before finishing reset; read after that reset.
   if (auth.userId) { const ctx = context(); void nextTick(() => { if (live(ctx)) return loadCart(); }); }
@@ -201,7 +184,7 @@ onBeforeUnmount(() => { disposed = true; ++generation; ++readRequest; });
           </div>
         </section>
         <p v-if="pending && items.length" class="cart-status" role="status">Đang cập nhật giỏ hàng. Vui lòng chờ xác nhận.</p>
-        <p v-if="actionError" class="cart-action-error" role="alert">{{ actionError }}</p>
+        <StorefrontFeedback :message="actionError" type="error" />
         <AppState v-if="!pending && !error && !items.length && !cart.mutation.uncertain" class="cart-empty" heading-tag="h2"
           title="Giỏ hàng của bạn đang trống" description="Khám phá sản phẩm và lựa chọn giải pháp cho ao nuôi." to="/products" />
         <div v-if="items.length" class="cart-layout">
@@ -214,8 +197,7 @@ onBeforeUnmount(() => { disposed = true; ++generation; ++readRequest; });
                 <div v-else class="cart-line-image"><ResponsiveImage :src="item.thumbnail || item.image" :alt="item.name || 'Sản phẩm'" /></div>
                 <div class="cart-line-body">
                   <h2 class="cart-line-title"><RouterLink v-if="normalizeId(item.product_id)" :to="productPath(item)">{{ item.name || item.productName || 'Sản phẩm' }}</RouterLink><span v-else>{{ item.name || 'Sản phẩm không còn khả dụng' }}</span></h2>
-                  <ExpirySelectionSummary v-if="item.expiryChoice" :choice="item.expiryChoice" :quote="pendingQuotes[item.lineKey] || item.expiryQuote" />
-                  <button v-if="item.expiryChoice && (pendingQuotes[item.lineKey] || item.requiresReview)" type="button" :disabled="mutationsDisabled || quoteLoading[item.lineKey] || !!item.choiceError" @click="confirmExpiry(item)">Xác nhận giá và hạn dùng</button>
+                  <ExpirySelectionSummary v-if="item.expiryChoice" :choice="item.expiryChoice" :quote="item.expiryQuote" />
                   <BatchPromotionNotice v-if="!item.expiryChoice" :product-id="normalizeId(item.product_id)" :promotions="item.batchPromotions" />
                   <p v-if="item.packageSize" class="cart-line-package">{{ item.packageSize }}</p>
                   <p class="cart-unit-price">{{ productPrice(item) === null ? 'Chưa có giá' : formatMoney(productPrice(item)) }}<span v-if="item.unit"> / {{ item.unit }}</span></p>

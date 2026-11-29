@@ -364,15 +364,6 @@
     "min": 1000,
     "max": 3600000
   },
-  "SUBSCRIPTION_PRICE_INCREASE_PERCENT": {
-    "default": 10,
-    "description": "Ngưỡng tăng giá yêu cầu xác nhận.",
-    "scope": "Giao hàng định kỳ",
-    "type": "integer",
-    "unit": "%",
-    "min": 0,
-    "max": 100
-  },
   "SUBSCRIPTION_PRODUCT_IDS": {
     "default": "",
     "description": "Danh sách ObjectId sản phẩm được phép, cách nhau bằng dấu phẩy; trống dùng sản phẩm active không bị loại.",

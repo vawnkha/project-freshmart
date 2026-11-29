@@ -20,7 +20,7 @@ const hasCopy = computed(() => Boolean(props.banner.title || props.banner.subtit
 <template>
   <component :is="actionable ? (external ? 'a' : RouterLink) : 'article'" v-bind="linkAttrs" class="home-sage-banner-card" :class="{ 'home-sage-banner-card--image-only': !hasCopy }">
     <div class="home-sage-banner-image">
-      <picture v-if="banner.imageUrl && !failed"><source media="(max-width: 767px)" :srcset="banner.mobileImageUrl"><img :src="banner.imageUrl" :alt="banner.title || 'Thông tin từ cửa hàng'" :loading="eager ? 'eager' : 'lazy'" :fetchpriority="eager ? 'high' : 'auto'" decoding="async" @error="failed = true"></picture>
+      <picture v-if="banner.imageUrl && !failed"><img :src="banner.imageUrl" :alt="banner.title || 'Thông tin từ cửa hàng'" :loading="eager ? 'eager' : 'lazy'" :fetchpriority="eager ? 'high' : 'auto'" decoding="async" @error="failed = true"></picture>
       <div v-else class="image-placeholder" role="img" aria-label="Banner — chưa tải được ảnh"><span>Chưa tải được hình ảnh</span></div>
     </div>
     <div v-if="hasCopy" class="home-sage-banner-copy">

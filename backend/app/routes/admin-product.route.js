@@ -30,6 +30,7 @@ router.post(
   validate({
     params: createProductFromInventoryParamSchema,
     body: createProductFromInventorySchema,
+    cleanupImages: true,
   }),
   products.createFromInventory,
 );

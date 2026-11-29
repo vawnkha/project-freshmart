@@ -1,4 +1,5 @@
 <script setup>
+import StorefrontFeedback from '@/components/user/common/StorefrontFeedback.vue';
 import { nextTick, ref } from 'vue';
 import { useAuthStore } from '@/stores/user/auth';
 import SageTextarea from '@/components/user/sage/SageTextarea.vue';
@@ -35,11 +36,11 @@ async function submit() { await props.resource.submit(); await nextTick(); form.
       <p>{{ resource.state.eligibilityError }}</p><SageButton variant="secondary" :disabled="resource.state.busy" @click="resource.load()">Kiểm tra lại</SageButton>
     </div>
     <p v-else-if="!resource.state.canReview" class="pdp-review-notice">{{ resource.state.message }} <RouterLink v-if="!auth.userId" to="/login">Đăng nhập</RouterLink></p>
-    <div v-if="resource.state.sendError" class="pdp-feedback pdp-feedback--error" role="alert"><p>{{ resource.state.sendError }}</p>
+    <StorefrontFeedback :message="resource.state.sendError || resource.state.success" :type="resource.state.sendError ? 'error' : 'success'" :persistent="resource.state.uncertain">
       <template v-if="resource.state.uncertain"><SageButton variant="secondary" :disabled="resource.state.loading || resource.state.busy" @click="resource.load()">Tải lại đánh giá</SageButton>
         <SageButton v-if="resource.state.fresh" variant="secondary" :disabled="resource.state.busy" @click="resource.acknowledge()">Đã kiểm tra đánh giá mới nhất</SageButton></template>
-    </div>
-    <p v-if="resource.state.success" class="pdp-feedback" role="status">{{ resource.state.success }}</p>
+    </StorefrontFeedback>
+
     <form v-if="resource.state.canReview" ref="form" class="pdp-review-form" @submit.prevent="submit">
       <h3>Chia sẻ trải nghiệm của bạn</h3>
       <fieldset class="pdp-rating" :disabled="resource.state.busy || resource.state.uncertain">

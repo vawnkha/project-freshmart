@@ -24,10 +24,8 @@ report.*.*.*.*.json
 /tests/
 /test-support/
 /scripts/*
-!/scripts/migrate-*.js
-!/scripts/reconcile-inventory-stock.js
-!/scripts/setup-live-chat.js
-!/scripts/import-aumyaec.js
+!/scripts/demo-subscription-stock.cjs
+!/scripts/demo-subscription-stock-guide.txt
 
 # Generated QA reports and temporary output
 /playwright-report/

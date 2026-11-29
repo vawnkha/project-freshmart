@@ -73,7 +73,7 @@ export function relatedBlogPosts(posts, current, limit = 3) {
   return [...eligible.filter(sameCategory), ...eligible.filter((post) => !sameCategory(post))].slice(0, limit);
 }
 
-export function prepareArticleHtml(html, purifier = DOMPurify) {
+export function prepareArticle(html, purifier = DOMPurify) {
   const fragment = purifier.sanitize(String(html || ""), {
     ...articleOptions,
     RETURN_DOM_FRAGMENT: true,
@@ -81,12 +81,17 @@ export function prepareArticleHtml(html, purifier = DOMPurify) {
   const document = fragment.ownerDocument;
   // Keep a single page H1 and avoid skipped levels in CMS content.
   let previousLevel = 1;
-  fragment.querySelectorAll("h1,h2,h3,h4,h5,h6").forEach((heading) => {
+  const headings = [];
+  fragment.querySelectorAll("h1,h2,h3,h4,h5,h6").forEach((heading, index) => {
     const level = Math.min(Math.max(2, Number(heading.tagName.slice(1))), previousLevel + 1);
     previousLevel = level;
     const replacement = document.createElement(`h${level}`);
+    // IDs come only from this trusted pass, never from CMS attributes.
+    replacement.id = `article-section-${index + 1}`;
     replacement.append(...heading.childNodes);
     heading.replaceWith(replacement);
+    const text = replacement.textContent.replace(/\s+/g, " ").trim();
+    if (level <= 3 && text) headings.push({ id: replacement.id, text, level });
   });
   fragment.querySelectorAll('a[target="_blank"]').forEach((link) => {
     link.setAttribute("rel", "noopener noreferrer");
@@ -107,5 +112,9 @@ export function prepareArticleHtml(html, purifier = DOMPurify) {
   });
   const container = document.createElement("div");
   container.appendChild(fragment);
-  return container.innerHTML;
+  return { html: container.innerHTML, headings };
+}
+
+export function prepareArticleHtml(html, purifier = DOMPurify) {
+  return prepareArticle(html, purifier).html;
 }

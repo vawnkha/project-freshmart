@@ -1,4 +1,5 @@
 <script setup>
+import { adminAlert, adminConfirm } from '@/services/admin-dialog.service';
 import { computed, onMounted, ref, watch } from "vue";
 import userService from "@/services/user.service";
 import roleService from "@/services/role.service";
@@ -53,7 +54,7 @@ async function fetchUsers() {
     const res = await userService.getAll();
     users.value = res?.data || res || [];
   } catch (error) {
-    alert(error?.message || "Không thể tải danh sách người dùng");
+    (await adminAlert(error?.message || "Không thể tải danh sách người dùng"));
   } finally {
     loading.value = false;
   }
@@ -82,7 +83,7 @@ function roleIdForUser(user) {
 
 async function changeUserRole(user, event) {
   if (!canManageRoles.value || !canManageAccount(user) || isProtectedSelf(user)) {
-    alert("Ban khong co quyen gan vai tro cho nguoi dung");
+    (await adminAlert("Ban khong co quyen gan vai tro cho nguoi dung"));
     event.target.value = roleIdForUser(user);
     return;
   }
@@ -96,7 +97,7 @@ async function changeUserRole(user, event) {
     await roleService.assignRoleToUser(user._id, roleId);
     await fetchUsers();
   } catch (error) {
-    alert(error?.response?.data?.message || "Khong the gan role cho nguoi dung");
+    (await adminAlert(error?.response?.data?.message || "Khong the gan role cho nguoi dung"));
     event.target.value = roleIdForUser(user);
   } finally {
     assigningRoleUserId.value = "";
@@ -111,7 +112,7 @@ const paginatedUser = computed(() => {
 
 async function blockUser(user) {
   if (!canUpdateUsers.value || !canManageAccount(user) || isProtectedSelf(user)) {
-    alert("Ban khong co quyen cap nhat nguoi dung");
+    (await adminAlert("Ban khong co quyen cap nhat nguoi dung"));
     return;
   }
 
@@ -119,13 +120,13 @@ async function blockUser(user) {
     await userService.updateUser(user._id, { status: "blocked" });
     await fetchUsers();
   } catch (error) {
-    alert(error?.response?.data?.message || error?.message || "Không thể chặn người dùng");
+    (await adminAlert(error?.response?.data?.message || error?.message || "Không thể chặn người dùng"));
   }
 }
 
 async function restoreUser(user) {
   if (!canUpdateUsers.value || !canManageAccount(user)) {
-    alert("Ban khong co quyen cap nhat nguoi dung");
+    (await adminAlert("Ban khong co quyen cap nhat nguoi dung"));
     return;
   }
 
@@ -133,23 +134,23 @@ async function restoreUser(user) {
     await userService.updateUser(user._id, { status: "active" });
     await fetchUsers();
   } catch (error) {
-    alert(error?.response?.data?.message || error?.message || "Không thể khôi phục người dùng");
+    (await adminAlert(error?.response?.data?.message || error?.message || "Không thể khôi phục người dùng"));
   }
 }
 
 async function removeUser(user) {
   if (!canDeleteUsers.value || !canManageAccount(user) || isSelf(user)) {
-    alert("Ban khong co quyen xoa nguoi dung");
+    (await adminAlert("Ban khong co quyen xoa nguoi dung"));
     return;
   }
 
-  if (!window.confirm("Bạn có chắc muốn xóa người dùng này?\n\nDữ liệu sau khi xóa sẽ không thể khôi phục.")) return;
+  if (!(await adminConfirm("Bạn có chắc muốn xóa người dùng này?\n\nDữ liệu sau khi xóa sẽ không thể khôi phục."))) return;
 
   try {
     await userService.deleteUser(user._id);
     await fetchUsers();
   } catch (error) {
-    alert(error?.response?.data?.message || error?.message || "Không thể xóa người dùng");
+    (await adminAlert(error?.response?.data?.message || error?.message || "Không thể xóa người dùng"));
   }
 }
 

@@ -36,7 +36,7 @@ export function useCatalogActions() {
     const owner = auth.userId, run = generation; reset(); state.busy = kind; state.productId = id(product);
     try {
       await (kind === 'cart' ? cart.addToCart(owner, id(product), 1) : wishlist.toggleWishlist(owner, id(product)));
-      if (live(owner, run)) { state.success = kind === 'cart' ? 'Đã thêm sản phẩm vào giỏ hàng.' : 'Đã cập nhật danh sách yêu thích.'; notify(state.success, 'success'); }
+      if (live(owner, run)) { state.success = kind === 'cart' ? 'Đã thêm sản phẩm vào giỏ hàng.' : 'Đã cập nhật danh sách yêu thích.'; }
     } catch (cause) {
       if (!live(owner, run)) return;
       console.warn('[Catalog] Mutation failed', { kind, status: cause.response?.status, code: cause.code });
@@ -45,7 +45,6 @@ export function useCatalogActions() {
       const uncertain = cause.clientMutationUncertain || (!cause.clientMutationBlocked && !cause.response) || cause.response?.status >= 500 || cause.config?.method?.toLowerCase() === 'get';
       state.error = uncertain ? 'Chưa xác định kết quả thao tác. Hãy kiểm tra dữ liệu mới nhất trước khi thao tác tiếp.' : userError(cause, 'Thao tác bị từ chối. Vui lòng kiểm tra thông tin sản phẩm.');
       if (uncertain) { state.uncertain = kind; if (cause.clientMutationUncertain) state.fresh = (kind === 'cart' ? cart : wishlist).mutation.fresh; else await read(owner, run, kind); }
-      if (live(owner, run)) notify(state.error, 'error');
     } finally { if (live(owner, run)) state.busy = ''; }
   }
   async function refresh() {

@@ -783,7 +783,6 @@ class OrdersService {
     session: parentSession,
     beforeCreate,
     afterCreate,
-    maximumTotal,
   }) {
     if (idempotencyKey) {
       const existingPayment = await this.Payment.findOne({
@@ -845,7 +844,6 @@ class OrdersService {
             throw new ApiError(409, "Giỏ hàng đã thay đổi, vui lòng tạo lại thanh toán", "CHECKOUT_CHANGED");
           }
 
-          if (maximumTotal !== undefined && plan.total_price > maximumTotal) throw new ApiError(409, "Giá hiện tại vượt giới hạn đã đồng ý", "SUBSCRIPTION_PRICE_CONFIRMATION");
 
           const orderDoc = {
             ...(subscriptionContext || {}),

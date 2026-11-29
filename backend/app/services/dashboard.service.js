@@ -781,7 +781,7 @@ class DashboardService {
                     {
                       $in: [
                         "$status",
-                        ["pending_confirmation", "pending_payment"],
+                        ["pending_payment"],
                       ],
                     },
                   ],

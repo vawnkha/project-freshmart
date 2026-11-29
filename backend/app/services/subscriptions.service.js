@@ -8,6 +8,9 @@ const { subscriptionConfig } = require("../config/subscriptions");
 const { buildSchedule, localDay, calendarDate } = require("../utils/subscription-schedule.util");
 const { subscriptionBody } = require("../validators/subscription.validator");
 const { getJwtConfig } = require("../config/security");
+const { isInventoryItemActive } = require("../utils/inventory-query.util");
+const { normalizeChoice, choiceKey, choiceLabel } = require("../utils/expiry-choice.util");
+const { classifyExpiry } = require("../utils/expiry.util");
 
 const TERMINAL_RUNS = ["order_created", "skipped"];
 const LIVE_STATES = ["active", "paused"];
@@ -16,7 +19,8 @@ const labels = {
   paused: "Đăng ký định kỳ đã tạm dừng", resumed: "Đăng ký định kỳ đã tiếp tục",
   cancelled: "Đăng ký định kỳ đã hủy", completed: "Đăng ký định kỳ đã hoàn tất",
   upcoming: "Sắp đến kỳ giao hàng", order_created: "Đã tạo đơn hàng định kỳ",
-  pending_payment: "Kỳ giao đang chờ bạn thanh toán PayPal", pending_confirmation: "Kỳ giao cần bạn xác nhận giá",
+  pending_payment: "Kỳ giao đang chờ bạn thanh toán PayPal",
+  waiting_stock: "Cần bổ sung hàng cho kỳ giao định kỳ",
   failed: "Không thể xử lý kỳ giao", skipped: "Đã bỏ qua kỳ giao", retry: "Đã yêu cầu thử lại kỳ giao",
 };
 
@@ -54,7 +58,7 @@ class SubscriptionsService {
       enabled: this.config.enabled, eligible: this.config.enabled && this.eligible(product),
       longMinDays: require('../config/environment').read('EXPIRY_LONG_MIN_DAYS'),
       timezone: this.config.timezone, leadDays: this.config.leadDays,
-      priceIncreasePercent: this.config.priceIncreasePercent, maxOccurrences: this.config.maxOccurrences,
+      maxOccurrences: this.config.maxOccurrences,
       today: localDay(this.now()), paymentMethods: ["cod", "paypal"],
       pricePolicy: "Giá trị đơn hàng dự kiến có thể thay đổi theo giá bán và chương trình khuyến mãi tại thời điểm xử lý từng kỳ.",
       deliveryPolicy: "Ngày mong muốn nhận hàng là mốc lập lịch, không phải cam kết giao đúng ngày. Đơn được tạo trước mốc này theo số ngày chuẩn bị của cửa hàng.",
@@ -115,6 +119,67 @@ class SubscriptionsService {
     return plan;
   }
 
+  async stockShortages(items, session) {
+    const products = await this.validateProducts(items, session);
+    const inventory = this.orders.inventoryService;
+    const choices = new (require('./expiry-choice.service'))(this.client);
+    const reserved = new Map(), shortages = [];
+    // Match checkout's allocation order, including products sharing warehouse stock.
+    for (const item of [...items].sort((a, b) => Number(!!b.expiryChoice) - Number(!!a.expiryChoice))) {
+      const product = products.find(row => String(row._id) === String(item.productId));
+      let availableQuantity, allocations = [], warehouseItem;
+      if (product.inventoryItemId) {
+        const inventoryItemId = objectId(product.inventoryItemId);
+        warehouseItem = await this.orders.InventoryItem.findOne({ _id: inventoryItemId }, { session });
+        if (!isInventoryItemActive(warehouseItem)) throw new ApiError(409, `Hàng kho của "${product.name}" không hoạt động`, 'SUBSCRIPTION_ITEM_UNAVAILABLE');
+        if (item.expiryChoice) {
+          const choice = normalizeChoice(item.expiryChoice);
+          const group = (await choices.groups(product, { session, now: this.now() }))
+            .find(row => choiceKey(product._id, row.choice) === choiceKey(product._id, choice));
+          if (group) {
+            if (choice.group === 'long') group.lots = group.lots.filter(row => classifyExpiry(row.batch.expiryDate, this.now()).daysRemaining >= choice.minRemainingDays);
+            group.choice = choice;
+            const quote = choices.quoteGroup(product, group, item.quantity, { reserved });
+            availableQuantity = quote.availableQuantity; allocations = quote.allocations;
+          } else availableQuantity = 0;
+        } else {
+          const allocation = await inventory.getAvailableBatchesFEFO(inventoryItemId, item.quantity, { session, reserved, now: this.now() });
+          allocations = allocation.allocation;
+          availableQuantity = allocations.reduce((sum, row) => sum + row.quantity, 0);
+        }
+        for (const row of allocations) reserved.set(String(row.batchId), (reserved.get(String(row.batchId)) || 0) + row.quantity);
+      } else availableQuantity = Math.max(0, Number(product.stock || 0));
+      if (availableQuantity < item.quantity) shortages.push({
+        productId: String(product._id), name: product.name, unit: product.unit || warehouseItem?.unit || '',
+        ...(product.inventoryItemId ? { inventoryItemId: String(product.inventoryItemId) } : {}),
+        ...(item.expiryChoice ? { expiryChoice: normalizeChoice(item.expiryChoice), expiryLabel: choiceLabel(item.expiryChoice) } : {}),
+        requiredQuantity: item.quantity, availableQuantity, missingQuantity: item.quantity - availableQuantity,
+      });
+    }
+    return shortages;
+  }
+
+  async waitForStock(sub, run, shortages, session) {
+    const reason = 'Kỳ giao đang chờ cửa hàng bổ sung hàng. Hệ thống sẽ kiểm tra lại để tiếp tục tạo đơn.';
+    const signature = crypto.createHash('sha256').update(JSON.stringify(shortages)).digest('hex').slice(0, 16);
+    const changed = JSON.stringify(run.stockShortages || []) !== JSON.stringify(shortages);
+    await this.repo.runs.updateOne({ _id: run._id, leaseToken: run.leaseToken }, {
+      $set: { status: 'waiting_stock', stockShortages: shortages, stockWaitingSince: run.stockWaitingSince || this.now(), lastError: reason,
+        errorCode: 'SUBSCRIPTION_WAITING_STOCK', nextRetryAt: new Date(+this.now() + this.config.retryMs), updatedAt: this.now(),
+        // Waiting for supplies is not a technical failure and consumes no retry budget.
+        attempts: Math.max(0, run.attempts - 1) },
+      $unset: { leaseToken: '', leaseUntil: '' },
+      ...(changed ? { $push: { audit: this.log('waiting_stock', sub, { reason }) } } : {}),
+    }, { session });
+    const detail = shortages.map(row => `${row.name}${row.expiryLabel ? ` (${row.expiryLabel})` : ''}: cần ${row.requiredQuantity}, tồn khả dụng ${row.availableQuantity}, cần nhập thêm ${row.missingQuantity} ${row.unit}`.trim()).join('; ');
+    await this.notifications.createOnce({ type: 'subscription', title: labels.waiting_stock,
+      content: `${sub.code} · Kỳ ${run.occurrenceNumber} · ${detail}`,
+      data: { audience: 'admin', event: 'waiting_stock', subscriptionId: sub._id, userId: sub.userId, runId: run._id,
+        occurrenceNumber: run.occurrenceNumber, stockShortages: shortages },
+    }, `${run.idempotencyKey}:waiting_stock:${signature}`, { session });
+    return { status: 'waiting_stock' };
+  }
+
   async preview(userId, payload, { editing = false, subscriptionId } = {}) {
     this.assertEnabled();
     const input = parsedBody(payload);
@@ -164,13 +229,12 @@ class SubscriptionsService {
     return this.repo.transaction(async session => {
       const plan = await this.checkout(userId, input, session);
       this.verifyQuote(userId, input, plan.total_price);
-      if (input.maximumTotal < plan.total_price) throw new ApiError(400, "Giới hạn mỗi kỳ phải đủ cho giá dự kiến hiện tại");
       const _id = new ObjectId();
       const sub = {
         _id, userId: objectId(userId), code: `SUB-${String(_id).toUpperCase()}`,
         ...this.storedInput(input, plan), status: "active", version: 1,
         nextScheduledDate: schedule[0].scheduledDate, completedOccurrences: 0,
-        totalOccurrences: schedule.length, audit: [this.log("created", null, { actorId: objectId(userId), confirmedTotal: plan.total_price, maximumTotal: input.maximumTotal, priceIncreasePercent: this.config.priceIncreasePercent })], createdAt: this.now(), updatedAt: this.now(),
+        totalOccurrences: schedule.length, audit: [this.log("created", null, { actorId: objectId(userId), confirmedTotal: plan.total_price })], createdAt: this.now(), updatedAt: this.now(),
       };
       await this.orders.deletion.withReferences(this.references(sub), async () => {}, { session });
       await this.repo.subscriptions.insertOne(sub, { session });
@@ -198,8 +262,8 @@ class SubscriptionsService {
       addressId: objectId(input.addressId), shippingAddress: { full_name: plan.address.full_name || plan.address.fullName || "", phone: plan.address.phone || "", address_line: plan.address.address_line || "", city: plan.address.city || "" },
       shippingMethodId: objectId(input.shippingMethodId), shippingMethod: plan.shipping_method,
       paymentMethod: input.paymentMethod, notes: input.notes, discountCode: input.discountCode,
-      confirmedTotal: plan.total_price, maximumTotal: input.maximumTotal,
-      consentAt: this.now(), priceIncreasePercent: this.config.priceIncreasePercent,
+      confirmedTotal: plan.total_price,
+      consentAt: this.now(),
     };
   }
 
@@ -210,7 +274,7 @@ class SubscriptionsService {
       ...(sub.endDate ? { endDate: sub.endDate } : { maxOccurrences: sub.maxOccurrences }),
       addressId: String(sub.addressId), shippingMethodId: String(sub.shippingMethodId),
       paymentMethod: sub.paymentMethod, notes: sub.notes, discountCode: sub.discountCode,
-      maximumTotal: sub.maximumTotal, consent: true,
+      consent: true,
     };
   }
 
@@ -223,9 +287,10 @@ class SubscriptionsService {
       { $lookup: { from: "payments", localField: "_id", foreignField: "order_id", as: "payment" } },
       { $unwind: { path: "$payment", preserveNullAndEmptyArrays: true } },
     ]).toArray() : [];
-    const notifications = await this.repo.events.find({ type: "subscription", "data.subscriptionId": sub._id, "data.userId": sub.userId }).sort({ created_at: -1 }).limit(30).toArray();
+    const notifications = await this.repo.events.find({ type: "subscription", "data.subscriptionId": sub._id, "data.userId": sub.userId,
+      ...(!admin ? { 'data.audience': { $ne: 'admin' } } : {}) }).sort({ created_at: -1 }).limit(30).toArray();
     const customer = admin ? await this.client.db().collection("users").findOne({ _id: sub.userId }, { projection: { name: 1, email: 1 } }) : undefined;
-    return { ...sub, runs: runs.map(({ leaseToken: _token, ...run }) => run), orders: orders.map(order => this.orders.normalizeOrder(order)), notifications, ...(admin ? { customer } : {}) };
+    return { ...sub, runs: runs.map(({ leaseToken: _token, stockShortages, ...run }) => ({ ...run, ...(admin && stockShortages ? { stockShortages } : {}) })), orders: orders.map(order => this.orders.normalizeOrder(order)), notifications, ...(admin ? { customer } : {}) };
   }
 
   async list(userId, query, { admin = false } = {}) {
@@ -262,7 +327,8 @@ class SubscriptionsService {
     const upcoming = await this.repo.runs.countDocuments({ status: "scheduled", processAt: { $gte: this.now(), $lte: new Date(+this.now() + 7 * 86400000) }, subscriptionId: { $in: await this.repo.subscriptions.distinct("_id", { status: "active" }) } });
     const counts = Object.fromEntries(states.map(row => [row._id, row.count]));
     return { total: states.reduce((sum, row) => sum + row.count, 0), active: counts.active || 0, paused: counts.paused || 0,
-      upcoming, failed: runs.find(row => row._id === "failed")?.count || 0, orders: runs.find(row => row._id === "order_created")?.count || 0 };
+      upcoming, waitingStock: runs.find(row => row._id === 'waiting_stock')?.count || 0,
+      failed: runs.find(row => row._id === "failed")?.count || 0, orders: runs.find(row => row._id === "order_created")?.count || 0 };
   }
 
   async refresh(sub, session) {
@@ -293,7 +359,7 @@ class SubscriptionsService {
       // Existing orders and their payments are never touched here.
       if (action === "resume" || action === "cancel") {
         await this.repo.runs.updateMany({ subscriptionId: sub._id, orderId: { $exists: false }, status: { $ne: "skipped" },
-          ...(action === "resume" ? { wishDate: { $lt: localDay(this.now()) } } : {}),
+          ...(action === "resume" ? { wishDate: { $lt: localDay(this.now()) }, stockWaitingSince: { $exists: false } } : {}),
         }, { $set: { status: "skipped", reason: action === "resume" ? "Kỳ đã trôi qua trong thời gian tạm dừng" : "Đã hủy đăng ký", updatedAt: this.now() },
           $unset: { leaseToken: "", leaseUntil: "" }, $push: { audit: this.log("skipped", sub, { reason: action }) } }, { session });
       }
@@ -313,15 +379,14 @@ class SubscriptionsService {
       const schedule = this.schedule(input);
       const plan = await this.checkout(userId, input, session);
       this.verifyQuote(userId, input, plan.total_price);
-      if (input.maximumTotal < plan.total_price) throw new ApiError(400, "Giới hạn mỗi kỳ thấp hơn tổng dự kiến");
       const existing = await this.repo.runs.find({ subscriptionId: sub._id }, { session }).toArray();
       const locked = existing.filter(run => run.status !== "scheduled" || run.startedAt);
       if (input.frequency !== sub.frequency && locked.length) throw new ApiError(409, "Chỉ đổi chu kỳ trước khi bất kỳ kỳ nào bắt đầu xử lý; lịch sử đã có phải giữ chu kỳ gốc");
       if (locked.some(run => run.occurrenceNumber > schedule.length)) throw new ApiError(409, "Không được xóa kỳ đã bắt đầu xử lý");
       await this.orders.deletion.withReferences(this.references({ ...sub, ...this.storedInput(input, plan) }), async () => {}, { session });
-      await this.repo.subscriptions.updateOne({ _id: sub._id, version: sub.version }, { $set: { ...this.storedInput(input, plan), totalOccurrences: schedule.length, updatedAt: this.now() }, $inc: { version: 1 }, $push: { audit: this.log("edited", sub, { actorId: objectId(userId), confirmedTotal: plan.total_price, maximumTotal: input.maximumTotal, priceIncreasePercent: this.config.priceIncreasePercent }) } }, { session });
+      await this.repo.subscriptions.updateOne({ _id: sub._id, version: sub.version }, { $set: { ...this.storedInput(input, plan), totalOccurrences: schedule.length, updatedAt: this.now() }, $inc: { version: 1 }, $push: { audit: this.log("edited", sub, { actorId: objectId(userId), confirmedTotal: plan.total_price }) } }, { session });
       // Only unstarted rows can be removed or added; failed/payment/confirmation rows keep their snapshot.
-      await this.repo.runs.updateMany({ subscriptionId: sub._id, status: "scheduled", startedAt: { $exists: false } }, { $unset: { inputSnapshot: "", priceConsent: "", approvedMaximum: "", approvedTotal: "" } }, { session });
+      await this.repo.runs.updateMany({ subscriptionId: sub._id, status: "scheduled", startedAt: { $exists: false } }, { $unset: { inputSnapshot: "" } }, { session });
       await this.repo.runs.deleteMany({ subscriptionId: sub._id, status: "scheduled", startedAt: { $exists: false }, occurrenceNumber: { $gt: schedule.length } }, { session });
       for (const row of schedule) {
         const prior = existing.find(run => run.occurrenceNumber === row.occurrenceNumber);
@@ -338,11 +403,6 @@ class SubscriptionsService {
     });
   }
 
-  ceiling(sub, run) {
-    const policy = run.priceConsent || sub;
-    return Math.min(run.approvedMaximum ?? policy.maximumTotal, Math.floor((run.approvedTotal ?? policy.confirmedTotal) * (1 + policy.priceIncreasePercent / 100)));
-  }
-
   async claim(runId, { manual = false } = {}) {
     return this.repo.transaction(async session => {
       const run = await this.repo.runs.findOne({ _id: objectId(runId) }, { session });
@@ -353,9 +413,11 @@ class SubscriptionsService {
       if (previous) return null;
       const now = this.now();
       const ready = (run.status === "scheduled" && +run.processAt <= +now)
+        || (run.status === 'waiting_stock' && +run.nextRetryAt <= +now)
         || (run.status === "failed" && run.attempts < this.config.maxAttempts && +run.nextRetryAt <= +now)
         || (run.status === "processing" && +run.leaseUntil <= +now)
-        || (manual && ["pending_confirmation", "pending_payment"].includes(run.status));
+        || run.status === "pending_confirmation" // Resume legacy price-waiting periods without approval.
+        || (manual && run.status === "pending_payment");
       if (!ready) return null;
       await this.repo.subscriptions.updateOne({ _id: sub._id, version: sub.version }, { $inc: { version: 1 } }, { session });
       if ((run.status === "processing" || (run.status === "scheduled" && run.startedAt)) && run.attempts >= this.config.maxAttempts
@@ -366,7 +428,7 @@ class SubscriptionsService {
         await this.notice(sub, "failed", { run, reason, session, key: `${run.idempotencyKey}:failed` });
         return null;
       }
-      if (run.wishDate < localDay(now) && !manual) {
+      if (run.wishDate < localDay(now) && !manual && !run.stockWaitingSince && run.status !== "pending_confirmation") {
         await this.repo.runs.updateOne({ _id: run._id }, { $set: { status: "skipped", reason: "Đã quá ngày mong muốn; không tự tạo đơn bù", updatedAt: now }, $push: { audit: this.log("skipped") } }, { session });
         await this.refresh(sub, session);
         await this.notice(sub, "skipped", { run, session, key: `${run.idempotencyKey}:skipped` });
@@ -375,8 +437,7 @@ class SubscriptionsService {
       const token = crypto.randomUUID();
       const claimed = await this.repo.runs.findOneAndUpdate({ _id: run._id, status: run.status }, {
         $set: { status: "processing", leaseToken: token, leaseUntil: new Date(+now + this.config.leaseMs), startedAt: now, updatedAt: now,
-          inputSnapshot: run.inputSnapshot || this.inputFor(sub),
-          priceConsent: run.priceConsent || { confirmedTotal: sub.confirmedTotal, maximumTotal: sub.maximumTotal, priceIncreasePercent: sub.priceIncreasePercent }, },
+          inputSnapshot: run.inputSnapshot || this.inputFor(sub) },
         $inc: { attempts: 1 }, $push: { audit: this.log("processing") },
       }, { session, returnDocument: "after" });
       await this.notice(sub, "upcoming", { run, session, key: `${run.idempotencyKey}:upcoming` });
@@ -387,7 +448,7 @@ class SubscriptionsService {
   async finishOrder(sub, run, result, session) {
     await this.repo.runs.updateOne({ _id: run._id }, { $set: { status: "order_created", orderId: result.order._id,
       ...(result.payment?.method === "paypal" ? { paymentRequestId: result.payment.idempotency_key } : {}), completedAt: this.now(), updatedAt: this.now() },
-      $unset: { leaseToken: "", leaseUntil: "", lastError: "", nextRetryAt: "" }, $push: { audit: this.log("order_created", sub, { orderId: result.order._id }) } }, { session });
+      $unset: { leaseToken: "", leaseUntil: "", lastError: "", nextRetryAt: "", stockShortages: '', errorCode: '' }, $push: { audit: this.log("order_created", sub, { orderId: result.order._id }) } }, { session });
     await this.refresh(sub, session);
     await this.notice(sub, "order_created", { run: { ...run, orderId: result.order._id }, session, key: `${run.idempotencyKey}:order_created` });
   }
@@ -409,10 +470,12 @@ class SubscriptionsService {
           return { status: sub.status };
         }
         const input = current.inputSnapshot;
+        const shortages = await this.stockShortages(input.items, session);
+        if (shortages.length) return this.waitForStock(sub, current, shortages, session);
         const plan = await this.checkout(sub.userId, input, session);
-        const status = plan.total_price > this.ceiling(sub, current) ? "pending_confirmation" : input.paymentMethod === "paypal" ? "pending_payment" : null;
+        const status = input.paymentMethod === "paypal" ? "pending_payment" : null;
         if (status) {
-          await this.repo.runs.updateOne({ _id: run._id }, { $set: { status, estimatedTotal: plan.total_price, updatedAt: this.now() }, $unset: { leaseToken: "", leaseUntil: "" }, $push: { audit: this.log(status) } }, { session });
+          await this.repo.runs.updateOne({ _id: run._id }, { $set: { status, estimatedTotal: plan.total_price, updatedAt: this.now() }, $unset: { leaseToken: "", leaseUntil: "", stockShortages: '', lastError: '', errorCode: '', nextRetryAt: '' }, $push: { audit: this.log(status) } }, { session });
           await this.notice(sub, status, { run, session, key: `${run.idempotencyKey}:${status}` });
           return { status };
         }
@@ -420,7 +483,7 @@ class SubscriptionsService {
           userId: sub.userId, addressId: input.addressId, shippingMethodId: input.shippingMethodId, discountCode: input.discountCode,
           payment_method: "cod", sourceItems: input.items, idempotencyKey: run.idempotencyKey,
           subscriptionContext: { subscriptionId: sub._id, subscriptionRunId: run._id, subscriptionOccurrence: run.occurrenceNumber, subscriptionNotes: input.notes },
-          maximumTotal: this.ceiling(sub, current), session, enqueueAdminNotification: true,
+          session, enqueueAdminNotification: true,
         });
         if (this.fault) await this.fault("after-order", result);
         await this.finishOrder(sub, current, result, session);
@@ -454,6 +517,8 @@ class SubscriptionsService {
     const activeIds = await this.repo.subscriptions.distinct("_id", { status: "active" });
     const runs = await this.repo.runs.find({ subscriptionId: { $in: activeIds }, $or: [
       { status: "scheduled", processAt: { $lte: now } },
+      { status: "pending_confirmation" }, // Compatibility with previously stored periods.
+      { status: 'waiting_stock', nextRetryAt: { $lte: now } },
       { status: "failed", attempts: { $lt: this.config.maxAttempts }, nextRetryAt: { $lte: now } },
       { status: "processing", leaseUntil: { $lte: now } },
     ] }).sort({ processAt: 1 }).limit(100).toArray();
@@ -463,19 +528,20 @@ class SubscriptionsService {
   }
 
   async adminRunAction(id, action, reason, actorId) {
+    if (!["retry", "skip"].includes(action)) throw new ApiError(400, "Thao tác không hợp lệ");
     if (!reason?.trim()) throw new ApiError(400, "Cần ghi rõ lý do thao tác");
     return this.repo.transaction(async session => {
       const run = await this.repo.runs.findOne({ _id: objectId(id) }, { session });
       if (!run) throw new ApiError(404, "Không tìm thấy kỳ giao");
       const sub = await this.repo.subscriptions.findOne({ _id: run.subscriptionId }, { session });
-      if (sub.status !== "active" || run.orderId || !["failed", "pending_confirmation", "pending_payment"].includes(run.status)) throw new ApiError(409, "Kỳ này không thể xử lý thủ công");
-      if (action === "retry" && run.status !== "failed") throw new ApiError(409, "Chỉ thử lại kỳ thất bại; giá thay đổi cần khách xác nhận");
-      const status = action === "skip" ? "skipped" : action === "confirm" ? "pending_confirmation" : "failed";
+      if (sub.status !== "active" || run.orderId || !['waiting_stock', "failed", "pending_confirmation", "pending_payment"].includes(run.status)) throw new ApiError(409, "Kỳ này không thể xử lý thủ công");
+      if (action === "retry" && !['failed', 'waiting_stock'].includes(run.status)) throw new ApiError(409, "Chỉ kiểm tra lại kỳ chờ hàng hoặc kỳ thất bại");
+      const status = action === "skip" ? "skipped" : run.status === 'waiting_stock' ? 'waiting_stock' : "failed";
       await this.repo.subscriptions.updateOne({ _id: sub._id }, { $inc: { version: 1 } }, { session });
       await this.repo.runs.updateOne({ _id: run._id }, { $set: { status, reason: reason.trim(), ...(action === "retry" ? { attempts: 0, nextRetryAt: this.now() } : {}), updatedAt: this.now() },
         $push: { audit: this.log(action, sub, { reason: reason.trim(), ...(actorId ? { actorId: objectId(actorId) } : {}) }) } }, { session });
       await this.refresh(sub, session);
-      await this.notice(sub, action === "confirm" ? "pending_confirmation" : action === "skip" ? "skipped" : "retry", { run, reason: reason.trim(), session, key: `${run.idempotencyKey}:admin:${action}:${sub.version}` });
+      await this.notice(sub, action === "skip" ? "skipped" : "retry", { run, reason: reason.trim(), session, key: `${run.idempotencyKey}:admin:${action}:${sub.version}` });
     });
   }
 
@@ -486,59 +552,11 @@ class SubscriptionsService {
     return { run, sub };
   }
 
-  async runQuote(id, userId, maximumTotal) {
-    const { run, sub } = await this.ownedRun(id, userId);
-    if (sub.status !== "active" || !["pending_confirmation", "pending_payment"].includes(run.status) || run.orderId) throw new ApiError(409, "Kỳ giao không còn chờ xác nhận");
-    const input = { ...run.inputSnapshot, maximumTotal };
-    const plan = await this.checkout(userId, input);
-    const previousTotal = run.approvedTotal ?? run.priceConsent?.confirmedTotal ?? sub.confirmedTotal;
-    return { previousTotal, estimatedTotal: plan.total_price, difference: plan.total_price - previousTotal,
-      differencePercent: previousTotal > 0 ? (plan.total_price - previousTotal) * 100 / previousTotal : null,
-      quoteToken: this.quoteToken(userId, { ...input, runId: String(run._id) }, plan.total_price) };
-  }
-
-  async confirmRun(id, userId, payload) {
-    this.assertEnabled();
-    const existing = await this.ownedRun(id, userId);
-    if (existing.run.orderId) return { status: existing.run.status, orderId: existing.run.orderId, alreadyProcessed: true };
-    await this.repo.transaction(async session => {
-      const { run, sub } = await this.ownedRun(id, userId, session);
-      if (sub.status !== "active" || run.orderId || !["pending_confirmation", "pending_payment"].includes(run.status)) throw new ApiError(409, "Kỳ giao không còn chờ xác nhận");
-      const input = { ...run.inputSnapshot, maximumTotal: payload.maximumTotal };
-      const plan = await this.checkout(userId, input, session);
-      this.verifyQuote(userId, { ...input, runId: String(run._id), quoteToken: payload.quoteToken }, plan.total_price);
-      if (!payload.consent || payload.maximumTotal < plan.total_price) throw new ApiError(400, "Cần đồng ý giá và giới hạn đủ cho kỳ này");
-      await this.repo.subscriptions.updateOne({ _id: sub._id }, { $inc: { version: 1 } }, { session });
-      await this.repo.runs.updateOne({ _id: run._id }, { $set: { approvedTotal: plan.total_price, approvedMaximum: payload.maximumTotal, approvedAt: this.now(), status: "pending_payment", updatedAt: this.now() },
-        $push: { audit: this.log("price_confirmed", sub, { actorId: objectId(userId), confirmedTotal: plan.total_price, maximumTotal: payload.maximumTotal,
-          quoteDigest: crypto.createHash("sha256").update(payload.quoteToken).digest("hex") }) } }, { session });
-      if (input.paymentMethod === "paypal") await this.notice(sub, "pending_payment", { run, session, key: `${run.idempotencyKey}:pending_payment` });
-    });
-    const { run } = await this.ownedRun(id, userId);
-    if (run.inputSnapshot.paymentMethod === "cod") return this.processRun(id, { manual: true });
-    return { status: "pending_payment" };
-  }
-
-  async rejectRun(id, userId, reason = "Khách hàng không đồng ý giá kỳ này") {
-    await this.repo.transaction(async session => {
-      const { run, sub } = await this.ownedRun(id, userId, session);
-      if (run.status === "skipped" && run.declinedAt) return;
-      if (sub.status !== "active" || run.orderId || !["pending_confirmation", "pending_payment"].includes(run.status)) throw new ApiError(409, "Kỳ này không còn có thể từ chối giá");
-      await this.repo.subscriptions.updateOne({ _id: sub._id }, { $inc: { version: 1 } }, { session });
-      await this.repo.runs.updateOne({ _id: run._id }, { $set: { status: "skipped", reason, declinedAt: this.now(), updatedAt: this.now() },
-        $push: { audit: this.log("price_declined", sub, { actorId: objectId(userId), reason }) } }, { session });
-      await this.refresh(sub, session);
-      await this.notice(sub, "skipped", { run, reason, session, key: `${run.idempotencyKey}:price_declined` });
-    });
-    return { status: "skipped" };
-  }
-
   async paypalContext(id, userId) {
     this.assertEnabled();
     const { run, sub } = await this.ownedRun(id, userId);
     if (sub.status !== "active" || run.status !== "pending_payment" || run.orderId || run.inputSnapshot.paymentMethod !== "paypal") throw new ApiError(409, "Kỳ giao không còn chờ thanh toán");
     const plan = await this.checkout(userId, run.inputSnapshot);
-    if (plan.total_price > this.ceiling(sub, run)) throw new ApiError(409, "Giá vượt giới hạn; hãy xác nhận lại giá của kỳ này");
     return { run, sub, input: run.inputSnapshot, plan };
   }
 
@@ -546,7 +564,6 @@ class SubscriptionsService {
     const { run, sub } = await this.ownedRun(id, userId);
     return {
       sourceItems: run.inputSnapshot.items,
-      maximumTotal: this.ceiling(sub, run),
       subscriptionContext: { subscriptionId: sub._id, subscriptionRunId: run._id, subscriptionOccurrence: run.occurrenceNumber, subscriptionNotes: run.inputSnapshot.notes },
       beforeCreate: async session => {
         const fresh = await this.repo.runs.findOne({ _id: run._id, status: "pending_payment", orderId: { $exists: false } }, { session });

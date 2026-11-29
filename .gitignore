@@ -63,8 +63,8 @@ test-support/
 /docs/
 /ai-service/tests/
 /backend/test/
+
 /frontend/test/
 /frontend/scripts/
 output/
 tmp/
-/backend/test/

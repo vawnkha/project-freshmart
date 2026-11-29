@@ -1,4 +1,5 @@
 <script setup>
+import StorefrontFeedback from '@/components/user/common/StorefrontFeedback.vue';
 import { productPath } from "@/utils/product-route.util";
 import { computed, ref, watch, onBeforeUnmount } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -90,7 +91,7 @@ onBeforeUnmount(() => { ++pickerGeneration; });
         <p v-if="differencesOnly && !rows.length" role="status">Các thông số đang hiển thị giống nhau.</p>
         <p class="compare-note">Giá quy đổi làm tròn đến đồng/kg hoặc đồng/L. Thời hạn tham khảo thuộc hồ sơ mặt hàng; hạn dùng thực tế thuộc từng lô. Ưu đãi theo lô chỉ áp dụng cho số lượng đủ điều kiện tại thanh toán.</p>
       </template>
-      <div v-if="purchase.state.error" role="alert"><p>{{ purchase.state.error }}</p><template v-if="purchase.state.uncertain"><button type="button" :disabled="!!purchase.state.busy" @click="purchase.refresh">Tải lại giỏ để đối soát</button><button v-if="purchase.state.fresh" type="button" @click="purchase.acknowledge">Đã kiểm tra, tiếp tục</button></template></div>
+      <StorefrontFeedback :message="purchase.state.error || purchase.state.success" :type="purchase.state.error ? 'error' : 'success'" :persistent="!!purchase.state.uncertain"><template v-if="purchase.state.uncertain"><button type="button" :disabled="!!purchase.state.busy" @click="purchase.refresh">Tải lại giỏ để đối soát</button><button v-if="purchase.state.fresh" type="button" @click="purchase.acknowledge">Đã kiểm tra, tiếp tục</button></template></StorefrontFeedback>
     </template>
   </div></div>
 </template>

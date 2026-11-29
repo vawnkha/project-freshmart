@@ -1,4 +1,5 @@
 <script setup>
+import StorefrontFeedback from '@/components/user/common/StorefrontFeedback.vue';
 import { getCurrentInstance, reactive, ref, watch, onBeforeUnmount } from "vue";
 import { emailSchema } from "@/validators/common.validator";
 import contactService from "@/services/contact.service";
@@ -36,7 +37,7 @@ watch(() => [auth?.userId, auth?.accessToken, auth?.isLoggedIn], resetSession, {
 onBeforeUnmount(() => { disposed = true; activeRequest = null; stopActions?.(); });
 function validate() {
   errors.value = {};
-  for (const key of Object.keys(contactForm))
+  for (const key of ['name', 'email', 'content'])
     if (!contactForm[key].trim())
       errors.value[key] = "Vui lòng nhập thông tin này.";
   if (
@@ -122,7 +123,7 @@ async function handleSubmit() {
             v-for="field in [
               { key: 'name', label: 'Họ và tên', type: 'text' },
               { key: 'email', label: 'Email', type: 'email' },
-              { key: 'subject', label: 'Chủ đề', type: 'text' },
+              { key: 'subject', label: 'Chủ đề (không bắt buộc)', type: 'text' },
               { key: 'content', label: 'Nội dung' },
             ]"
             :key="field.key"
@@ -145,7 +146,7 @@ async function handleSubmit() {
               :id="'contact-' + field.key"
               v-model="contactForm[field.key]"
               :type="field.type"
-              required
+              :required="field.key !== 'subject'"
               :disabled="submitting"
               :autocomplete="
                 field.key === 'name'
@@ -162,16 +163,8 @@ async function handleSubmit() {
               {{ errors[field.key] }}
             </p>
           </div>
-          <div
-            v-if="message"
-            class="alert"
-            :class="success ? 'alert-success' : 'alert-danger'"
-            role="status"
-          >
-            {{ message }}
-          </div>
+          <StorefrontFeedback :message="message" :type="success ? 'success' : 'error'" :persistent="uncertain" />
           <SageButton type="submit" :loading="submitting" :disabled="submitting">{{ uncertain ? "Gửi yêu cầu mới" : "Gửi liên hệ" }}</SageButton>
-          <p class="contact-acceptance-note">Thông báo tiếp nhận xác nhận yêu cầu đã được lưu, không xác nhận email đã được gửi.</p>
         </form>
       </div>
     </div>

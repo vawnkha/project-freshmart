@@ -1,4 +1,5 @@
 <script setup>
+import { adminPrompt, adminAlert } from '@/services/admin-dialog.service';
 import { nextTick, onMounted, ref, watch } from "vue";
 import uploadService from "@/services/upload.service";
 import { productDescriptionHtml, sanitizeProductHtml } from '@/utils/product-description.util';
@@ -76,16 +77,22 @@ function setColor(event) {
   runCommand("foreColor", event.target.value);
 }
 
-function insertLink() {
-  const url = window.prompt("Nhập URL liên kết");
+async function insertLink() {
+  saveSelection();
+  const url = (await adminPrompt("Nhập URL liên kết"));
   if (!url) return;
   if (props.contentType === 'product' && !/^(?:https?:\/\/|\/(?!\/)|#)/i.test(url.trim())) return;
   runCommand("createLink", url.trim());
 }
 
-function insertTable() {
-  const rows = Math.min(Math.max(Number(window.prompt("Số hàng", "3")) || 3, 1), 20);
-  const cols = Math.min(Math.max(Number(window.prompt("Số cột", "3")) || 3, 1), 10);
+async function insertTable() {
+  saveSelection();
+  const rowInput = await adminPrompt("Số hàng", "3");
+  if (rowInput === null) return;
+  const columnInput = await adminPrompt("Số cột", "3");
+  if (columnInput === null) return;
+  const rows = Math.min(Math.max(Number(rowInput) || 3, 1), 20);
+  const cols = Math.min(Math.max(Number(columnInput) || 3, 1), 10);
   const cells = Array.from({ length: cols }, () => "<td>&nbsp;</td>").join("");
   const body = Array.from({ length: rows }, () => `<tr>${cells}</tr>`).join("");
   const html = `<table class="news-editor-table"><tbody>${body}</tbody></table><p><br></p>`;
@@ -110,7 +117,7 @@ async function handleImageChange(event) {
   event.target.value = "";
   const message = validateImage(file);
   if (message) {
-    alert(message);
+    (await adminAlert(message));
     return;
   }
   if (!file) return;
@@ -134,7 +141,7 @@ async function handleImageChange(event) {
     runCommand("insertHTML", props.contentType === 'product' ? sanitizeProductHtml(image.outerHTML) : image.outerHTML);
   } catch (error) {
     console.error(error);
-    alert(error?.response?.data?.message || "Không thể upload ảnh nội dung");
+    (await adminAlert(error?.response?.data?.message || "Không thể upload ảnh nội dung"));
   } finally {
     uploadingImage.value = false;
   }

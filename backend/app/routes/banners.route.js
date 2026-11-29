@@ -15,11 +15,11 @@ router.get("/public", controller.findPublic);
 
 router.use(authMiddleware, canManageBanners);
 
-router.route("/").get(controller.findAll).post(validate({ body: createBannerSchema }), controller.create);
+router.route("/").get(controller.findAll).post(validate({ body: createBannerSchema, cleanupImages: true }), controller.create);
 router
   .route("/:id")
   .get(validate({ params: idParamSchema }), controller.findOne)
-  .put(validate({ params: idParamSchema, body: updateBannerSchema }), controller.update)
+  .put(validate({ params: idParamSchema, body: updateBannerSchema, cleanupImages: true }), controller.update)
   .delete(validate({ params: idParamSchema }), controller.remove);
 
 module.exports = router;

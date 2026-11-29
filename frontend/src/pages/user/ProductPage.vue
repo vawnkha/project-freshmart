@@ -1,4 +1,5 @@
 <script setup>
+import StorefrontFeedback from '@/components/user/common/StorefrontFeedback.vue';
 import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import PageHeading from '@/components/user/common/PageHeading.vue';
@@ -158,14 +159,14 @@ onBeforeUnmount(() => { wide?.removeEventListener?.('change', onWide); cancelAni
             <button v-for="chip in chips" :key="chip.key" type="button" :aria-label="'Bỏ bộ lọc ' + chip.label" @click="removeChip(chip)">{{ chip.label }}<span aria-hidden="true">×</span></button>
             <SageButton variant="ghost" @click="resetFilters(true)">Xóa tất cả</SageButton>
           </div>
-          <div v-if="actions.state.error || actions.state.success" class="catalog-action-feedback" :class="{ 'has-error': actions.state.error }" :role="actions.state.error ? 'alert' : 'status'">
-            <p>{{ actions.state.error || actions.state.success }}</p>
+          <StorefrontFeedback :message="actions.state.error || actions.state.success" :type="actions.state.error ? 'error' : 'success'" :persistent="!!actions.state.uncertain">
+
             <template v-if="actions.state.uncertain">
               <RouterLink :to="actions.state.uncertain === 'cart' ? '/cart' : '/wishlist'">Xem dữ liệu mới nhất</RouterLink>
               <SageButton v-if="!actions.state.fresh" variant="secondary" :loading="!!actions.state.busy" @click="actions.refresh">Tải lại dữ liệu</SageButton>
               <SageButton v-else variant="secondary" :disabled="!!actions.state.busy" @click="actions.acknowledge">Đã kiểm tra, tiếp tục</SageButton>
             </template>
-          </div>
+          </StorefrontFeedback>
           <SageErrorState v-if="invalid" title="Bộ lọc chưa hợp lệ" description="Kiểm tra danh mục và khoảng giá trong bộ lọc." retry-label="Đặt lại điều kiện" @retry="resetFilters()" />
           <div v-else-if="loading" class="catalog-product-grid catalog-loading"><SageSkeleton v-for="n in 12" :key="n" aria-hidden="true" media :lines="3" label="Đang tải sản phẩm" /></div>
           <SageErrorState v-else-if="error" :title="error" @retry="load" />

@@ -1,4 +1,5 @@
 <script setup>
+import { adminAlert, adminConfirm } from '@/services/admin-dialog.service';
 import { normalizeId } from "@/utils/id.util";
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from "vue";
 import { useRoute } from "vue-router";
@@ -126,7 +127,7 @@ async function fetchBatches() {
     batches.value = normalizeList(res);
   } catch (error) {
     console.error(error);
-    alert(error?.response?.data?.message || "Không thể tải lô hàng");
+    (await adminAlert(error?.response?.data?.message || "Không thể tải lô hàng"));
   } finally {
     loading.value = false;
   }
@@ -146,32 +147,32 @@ async function fetchInventoryItems() {
 }
 
 async function lockBatch(item) {
-  if (!window.confirm("Khóa lô hàng này?")) return;
+  if (!(await adminConfirm("Khóa lô hàng này?"))) return;
 
   actionLoadingId.value = getId(item);
   try {
     await inventoryBatchService.lock(getId(item));
     await fetchBatches();
-    alert("Khóa lô hàng thành công");
+    (await adminAlert("Khóa lô hàng thành công"));
   } catch (error) {
     console.error(error);
-    alert(error?.response?.data?.message || "Không thể khóa lô hàng");
+    (await adminAlert(error?.response?.data?.message || "Không thể khóa lô hàng"));
   } finally {
     actionLoadingId.value = "";
   }
 }
 
 async function unlockBatch(item) {
-  if (!window.confirm("Mở khóa lô hàng này?")) return;
+  if (!(await adminConfirm("Mở khóa lô hàng này?"))) return;
 
   actionLoadingId.value = getId(item);
   try {
     await inventoryBatchService.unlock(getId(item));
     await fetchBatches();
-    alert("Mở khóa lô hàng thành công");
+    (await adminAlert("Mở khóa lô hàng thành công"));
   } catch (error) {
     console.error(error);
-    alert(error?.response?.data?.message || "Không thể mở khóa lô hàng");
+    (await adminAlert(error?.response?.data?.message || "Không thể mở khóa lô hàng"));
   } finally {
     actionLoadingId.value = "";
   }

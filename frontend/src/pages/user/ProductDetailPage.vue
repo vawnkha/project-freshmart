@@ -1,6 +1,7 @@
 <script setup>
+import StorefrontFeedback from '@/components/user/common/StorefrontFeedback.vue';
 import SubscriptionPurchaseLink from "@/components/user/subscriptions/SubscriptionPurchaseLink.vue";
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { productPath } from '@/utils/product-route.util';
 import { useProductDetail } from '@/composables/useProductDetail';
@@ -36,7 +37,7 @@ watch(product, (item) => {
 });
 const purchase = useProductPurchase();
 const reviews = useProductReviews(computed(() => detailId(product.value?._id || product.value?.id)));
-const quantity = ref(1), touched = ref(false), feedback = ref(null);
+const quantity = ref(1), touched = ref(false);
 const expiryState = ref({ loading: true });
 const retainedExpiryChoice = ref(null);
 function updateExpiryState(value) { if (value.choice) retainedExpiryChoice.value = value.choice; expiryState.value = value; }
@@ -60,7 +61,6 @@ async function add() {
   touched.value = true;
   if (quantityError.value) { document.getElementById('pdp-quantity')?.focus(); return; }
   await purchase.add(purchaseProduct.value, quantity.value);
-  if (purchase.state.error) { await nextTick(); feedback.value?.focus({ preventScroll: true }); }
 }
 watch(() => route.params.id, () => { quantity.value = 1; touched.value = false; });
 </script>
@@ -119,15 +119,15 @@ watch(() => route.params.id, () => { quantity.value = 1; touched.value = false; 
               <SubscriptionPurchaseLink :product-id="detailId(product._id || product.id)" :quantity="Number(quantity)" :expiry-choice="expiryState.choice" />
               <p class="pdp-cart-note">Giỏ hàng không giữ chỗ tồn kho. Số lượng được kiểm tra lại khi thao tác.</p>
             </div>
-            <div v-if="purchase.state.error || purchase.state.success" ref="feedback" tabindex="-1" class="pdp-feedback" :class="{ 'pdp-feedback--error': purchase.state.error }" :role="purchase.state.error ? 'alert' : 'status'">
-              <p>{{ purchase.state.error || purchase.state.success }}</p>
+            <StorefrontFeedback :message="purchase.state.error || purchase.state.success" :type="purchase.state.error ? 'error' : 'success'" :persistent="!!purchase.state.uncertain">
+
               <SageButton v-if="purchase.state.error && !purchase.state.uncertain" variant="secondary" :disabled="purchase.locked()" @click="load">Tải lại sản phẩm</SageButton>
               <template v-if="purchase.state.uncertain">
                 <RouterLink :to="purchase.state.uncertain === 'cart' ? '/cart' : '/wishlist'">Xem dữ liệu mới nhất</RouterLink>
                 <SageButton variant="secondary" :loading="purchase.state.busy === 'read'" @click="purchase.refresh">Tải lại dữ liệu</SageButton>
                 <SageButton v-if="purchase.state.fresh" variant="secondary" :disabled="!!purchase.state.busy" @click="purchase.acknowledge">Đã kiểm tra dữ liệu mới nhất</SageButton>
               </template>
-            </div>
+            </StorefrontFeedback>
             <p v-if="reviews.summary?.total && !reviews.state.error" class="pdp-rating-link">{{ reviews.summary.average.toFixed(1) }}/5 · {{ reviews.summary.total }} đánh giá</p>
             <RouterLink to="/contact" class="pdp-support">Cần hỗ trợ lựa chọn? Liên hệ với chúng tôi <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></RouterLink>
           </div>

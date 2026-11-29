@@ -1,10 +1,13 @@
 <script setup>
-import { computed, onMounted, ref, watch } from "vue";
+import { adminAlert } from '@/services/admin-dialog.service';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import ordersService from "@/services/orders.service";
 import AdminPagination from "@/components/admin/common/AdminPagination.vue";
+import OrderExpiryNote from "@/components/admin/orders/OrderExpiryNote.vue";
 import { useAuthStore } from "@/stores/user/auth";
 import { hasPermission } from "@/utils/permission.util";
+import { useDialogFocus } from "@/composables/useDialogFocus";
 
 const router = useRouter();
 const route = useRoute();
@@ -13,7 +16,17 @@ const orders = ref([]);
 const activeShipping = ref(null);
 const activeItems = ref(null);
 const loading = ref(false);
+const loadError = ref("");
 const orderActionError = ref(null);
+const orderActionNotice = ref("");
+const actionBusy = ref("");
+const cancelTarget = ref(null), cancelDialog = ref(null), cancelError = ref("");
+const cancelOpen = computed(() => !!cancelTarget.value);
+let disposed = false, readVersion = 0;
+const ownerContext = () => ({ id: authStore.userId, token: authStore.accessToken });
+const currentOwner = context => !disposed && context.id === authStore.userId && context.token === authStore.accessToken;
+function closeCancelModal() { if (!actionBusy.value) cancelTarget.value = null; }
+useDialogFocus(cancelOpen, cancelDialog, closeCancelModal);
 const keyword = ref("");
 const selectedStatus = ref("");
 const selectedPayment = ref("");
@@ -29,20 +42,23 @@ const currentPage = ref(1);
 const pageSize = ref(12);
 
 async function fetchOrders() {
+  const context = ownerContext(), request = ++readVersion;
   loading.value = true;
+  loadError.value = "";
   try {
     const res = await ordersService.getAll();
-    orders.value = res?.data || res || [];
+    if (currentOwner(context) && request === readVersion) orders.value = res?.data || res || [];
   } catch (error) {
-    alert(error?.message || "Không thể tải danh sách đơn hàng");
+    if (currentOwner(context) && request === readVersion) loadError.value = "Chưa tải được trạng thái đơn hàng mới nhất. Hãy bấm Làm mới trước khi thao tác tiếp.";
   } finally {
-    loading.value = false;
+    if (currentOwner(context) && request === readVersion) loading.value = false;
   }
 }
 
 function paymentBadgeClass(item) {
   if (item.payment_status === "completed") return "admin-badge--success";
   if (item.payment_status === "failed") return "admin-badge--danger";
+  if (item.payment_status === "refunded") return "admin-badge--info";
   return "admin-badge--warning";
 }
 
@@ -57,6 +73,9 @@ function orderBadgeClass(item) {
 function paymentText(item) {
   if (item.payment_status === "completed") return "Đã thanh toán";
   if (item.payment_status === "failed") return "Thanh toán lỗi";
+  if (item.payment_status === "refund_pending") return "Chờ hoàn tiền";
+  if (item.payment_status === "refunded") return "Đã hoàn tiền";
+  if (item.payment_status === "capture_unknown") return "Cần đối soát";
   return "Chưa thanh toán";
 }
 
@@ -70,12 +89,21 @@ function formatDate(value) {
 }
 
 async function confirmOrder(item) {
+  if (disposed || actionBusy.value || loading.value || loadError.value || !orders.value.includes(item)) return;
   if (!canUpdateOrders.value) {
-    alert("Ban khong co quyen cap nhat don hang");
+    (await adminAlert("Ban khong co quyen cap nhat don hang"));
     return;
   }
 
+  if (item.deliveryAlert?.blocked) {
+    orderActionError.value = { orderId: item._id, ...item.deliveryAlert };
+    return;
+  }
+
+  const context = ownerContext();
+  actionBusy.value = item._id;
   orderActionError.value = null;
+  orderActionNotice.value = "";
   try {
     let nextStatus = "";
 
@@ -91,8 +119,9 @@ async function confirmOrder(item) {
       status: nextStatus,
     });
 
-    await fetchOrders();
+    if (currentOwner(context)) await fetchOrders();
   } catch (error) {
+    if (!currentOwner(context)) return;
     const payload = error?.response?.data || {};
     orderActionError.value = {
       orderId: String(item._id),
@@ -101,8 +130,53 @@ async function confirmOrder(item) {
       affectedItems: Array.isArray(payload.details?.affectedItems) ? payload.details.affectedItems : [],
     };
     await fetchOrders();
+  } finally {
+    if (currentOwner(context)) actionBusy.value = "";
   }
 }
+
+function canCancel(item) {
+  if (loadError.value) return false;
+  if (item.payment_status === 'capture_unknown') return false;
+  return (item.deliveryAlert?.blocked && ['pending', 'processing'].includes(item.status)) ||
+    (item.status === 'cancel_pending' && item.payment_method === 'paypal' && item.payment_status === 'refund_pending');
+}
+function openCancelModal(item) {
+  if (disposed || !canUpdateOrders.value || actionBusy.value || loading.value || !orders.value.includes(item) || !canCancel(item)) return;
+  cancelError.value = '';
+  cancelTarget.value = item;
+}
+async function cancelBlockedOrder() {
+  const item = orders.value.find(row => row._id === cancelTarget.value?._id);
+  if (disposed || !item || !canUpdateOrders.value || actionBusy.value || loading.value || !canCancel(item)) return;
+  const context = ownerContext();
+  actionBusy.value = item._id; cancelError.value = ''; orderActionNotice.value = ''; orderActionError.value = null;
+  const reason = item.status === 'cancel_pending' ? 'Tiếp tục hoàn tiền cho đơn không đủ điều kiện giao.'
+    : item.deliveryAlert?.code === 'ORDER_BATCH_EXPIRED' ? 'Hủy đơn vì lô hàng đã hết hạn sử dụng.' : 'Hủy đơn vì lô hàng không đủ điều kiện giao.';
+  try {
+    const result = await ordersService.cancel(item._id, reason);
+    if (!currentOwner(context)) return;
+    cancelTarget.value = null;
+    orderActionNotice.value = result?.status === 'cancel_pending'
+      ? 'Đơn đang chờ hoàn tiền PayPal. Chưa hoàn kho cho đến khi hoàn tiền thành công.'
+      : result?.status === 'canceled' ? 'Đã hủy đơn hàng. Hàng được hoàn về đúng lô; lô hết hạn hoặc bị khóa không được mở bán.'
+        : 'Đã tiếp nhận yêu cầu hủy. Kiểm tra trạng thái đơn hàng mới nhất.';
+    await fetchOrders();
+  } catch (error) {
+    if (!currentOwner(context)) return;
+    cancelError.value = error?.response?.data?.message || 'Chưa xác định được kết quả hủy. Hãy kiểm tra lại trạng thái đơn hàng.';
+    await fetchOrders();
+    if (currentOwner(context)) cancelTarget.value = orders.value.find(row => row._id === item._id) || item;
+  } finally { if (currentOwner(context)) actionBusy.value = ''; }
+}
+
+watch(() => [authStore.userId, authStore.accessToken], () => {
+  ++readVersion; orders.value = []; cancelTarget.value = null; actionBusy.value = ''; orderActionError.value = null; orderActionNotice.value = '';
+  loadError.value = ''; activeShipping.value = null; activeItems.value = null;
+  if (authStore.userId) fetchOrders();
+});
+watch(canUpdateOrders, allowed => { if (!allowed) cancelTarget.value = null; });
+onBeforeUnmount(() => { disposed = true; ++readVersion; });
 
 function closeShippingModal() {
   activeShipping.value = null;
@@ -178,7 +252,7 @@ onMounted(fetchOrders);
 </script>
 
 <template>
-  <div class="admin-page">
+  <div class="admin-page admin-orders-page">
     <div class="admin-page-title admin-page-title--stack">
       <h1>Quản lý đơn hàng</h1>
       <p>Danh sách tất cả đơn hàng</p>
@@ -216,15 +290,18 @@ onMounted(fetchOrders);
           </div>
         </div>
 
-        <button class="admin-btn admin-btn--secondary" @click="fetchOrders">
+        <button class="admin-btn admin-btn--secondary" :disabled="loading || !!actionBusy" @click="fetchOrders">
           Làm mới
         </button>
       </div>
 
+      <p v-if="orderActionNotice" class="admin-order-action-notice" role="status">{{ orderActionNotice }}</p>
+      <p v-if="loadError" class="admin-alert admin-alert--danger" role="alert">{{ loadError }}</p>
+
       <div v-if="orderActionError" class="admin-alert admin-alert--danger" role="alert">
         <strong>{{ orderActionError.message }}</strong>
         <p>Đơn hàng: {{ orderActionError.orderId }}</p>
-        <ul v-if="orderActionError.affectedItems.length">
+        <ul v-if="orderActionError.affectedItems?.length">
           <li v-for="issue in orderActionError.affectedItems" :key="issue.batchId">
             {{ issue.productName }} — lô {{ issue.batchNumber }} — {{ issue.quantity }} sản phẩm —
             {{ issue.reason === 'expired' ? 'đã hết hạn' : 'đang bị khóa' }}
@@ -293,7 +370,8 @@ onMounted(fetchOrders);
             </thead>
 
             <tbody>
-              <tr v-for="item in paginatedOrders" :key="item._id">
+              <template v-for="item in paginatedOrders" :key="item._id">
+              <tr>
                 <td>
                   <div class="admin-order-id">
                     <strong>{{ item._id }}</strong>
@@ -319,12 +397,14 @@ onMounted(fetchOrders);
                 </td>
 
                 <td class="text-center">
-                  <span class="admin-badge" :class="orderBadgeClass(item)">
-                    {{ item.status_text }}
-                  </span>
-                  <span v-if="item.deliveryAlert?.blocked" class="admin-badge admin-badge--danger">
-                    {{ item.deliveryAlert.code === 'ORDER_BATCH_EXPIRED' ? 'Lô hết hạn' : 'Lô bị khóa' }}
-                  </span>
+                  <div class="admin-order-status">
+                    <span class="admin-badge" :class="orderBadgeClass(item)">
+                      {{ item.status_text }}
+                    </span>
+                    <span v-if="item.deliveryAlert?.blocked" class="admin-badge admin-badge--danger">
+                      {{ item.deliveryAlert.code === 'ORDER_BATCH_EXPIRED' ? 'Lô hết hạn' : 'Lô bị khóa' }}
+                    </span>
+                  </div>
                 </td>
 
                 <td class="text-center">
@@ -364,17 +444,22 @@ onMounted(fetchOrders);
                         item.status === 'processing'
                       "
                       class="admin-btn admin-btn--success"
-                      :disabled="!canUpdateOrders"
+                      :disabled="!canUpdateOrders || !!actionBusy || loading || !!loadError || !!item.deliveryAlert?.blocked"
                       :title="
                         !canUpdateOrders
                           ? 'Ban khong co quyen cap nhat don hang'
-                          : ''
+                          : item.deliveryAlert?.blocked ? item.deliveryAlert.message : ''
                       "
                       @click="confirmOrder(item)"
                     >
                       {{
                         item.status === "pending" ? "Xác nhận đơn" : "Giao hàng"
                       }}
+                    </button>
+
+                    <button v-if="canCancel(item)" type="button" class="admin-btn admin-btn--danger"
+                      :disabled="!canUpdateOrders || !!actionBusy || loading" @click="openCancelModal(item)">
+                      {{ item.status === 'cancel_pending' ? 'Tiếp tục hoàn tiền' : 'Hủy đơn' }}
                     </button>
 
                     <button
@@ -391,6 +476,10 @@ onMounted(fetchOrders);
                   </div>
                 </td>
               </tr>
+              <tr v-if="item.deliveryAlert?.blocked && item.deliveryAlert.code === 'ORDER_BATCH_EXPIRED'" class="admin-order-expiry-note-row">
+                <td colspan="8"><OrderExpiryNote :order="item" /></td>
+              </tr>
+              </template>
             </tbody>
           </table>
 
@@ -402,6 +491,27 @@ onMounted(fetchOrders);
         </div>
       </div>
     </section>
+
+    <div v-if="cancelTarget" class="admin-modal-mask" @click.self="closeCancelModal">
+      <div ref="cancelDialog" class="admin-modal admin-modal--order admin-order-cancel-modal" role="dialog" aria-modal="true" aria-labelledby="cancel-order-title" aria-describedby="cancel-order-description" tabindex="-1">
+        <div class="admin-modal__header">
+          <h2 id="cancel-order-title" class="admin-modal__title">{{ cancelTarget.status === 'cancel_pending' ? 'Tiếp tục hoàn tiền' : 'Hủy đơn không thể giao' }}</h2>
+          <button type="button" class="admin-btn admin-btn--secondary" :disabled="!!actionBusy" aria-label="Đóng" @click="closeCancelModal">×</button>
+        </div>
+        <div class="admin-modal__body">
+          <p><strong>Mã đơn hàng:</strong> {{ cancelTarget._id }}</p>
+          <p id="cancel-order-description">{{ cancelTarget.deliveryAlert?.message || 'Đơn đang chờ hoàn tiền PayPal.' }}</p>
+          <p v-if="cancelTarget.payment_method === 'paypal' && ['completed', 'refund_pending'].includes(cancelTarget.payment_status)">Hệ thống sẽ yêu cầu hoàn tiền PayPal. Chỉ sau khi hoàn tiền thành công, đơn mới chuyển sang đã hủy và hoàn kho.</p>
+          <p v-else>Đơn sẽ được hủy và hoàn hàng về đúng lô. Lô hết hạn hoặc bị khóa không được mở bán trở lại.</p>
+          <p>Nếu khách vẫn muốn mua, hãy tạo đơn mới với lô còn hạn; hệ thống không tự đổi lô trong đơn này.</p>
+          <p v-if="cancelError" class="admin-form__error" role="alert">{{ cancelError }}</p>
+        </div>
+        <div class="admin-modal__footer">
+          <button type="button" class="admin-btn admin-btn--secondary" :disabled="!!actionBusy" @click="closeCancelModal">Đóng</button>
+          <button type="button" class="admin-btn admin-btn--danger" :disabled="!canUpdateOrders || !!actionBusy || loading || !canCancel(cancelTarget)" @click="cancelBlockedOrder">{{ actionBusy ? 'Đang xử lý…' : cancelTarget.status === 'cancel_pending' ? 'Tiếp tục hoàn tiền' : 'Xác nhận hủy đơn' }}</button>
+        </div>
+      </div>
+    </div>
 
     <div
       v-if="activeShipping"
@@ -517,3 +627,14 @@ onMounted(fetchOrders);
     </div>
   </div>
 </template>
+
+<style scoped>
+.admin-orders-page .admin-panel--orders > .admin-panel__body > .table-responsive > .admin-table--orders { min-width: 1100px; }
+.admin-orders-page .admin-order-status { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.admin-orders-page .admin-order-status .admin-badge { display: inline-flex; align-items: center; justify-content: center; min-height: 30px; line-height: 1.4; white-space: nowrap; }
+.admin-orders-page .admin-table--orders .admin-order-expiry-note-row > td { padding: 0; white-space: normal; }
+.admin-orders-page .admin-order-action-notice { margin: 16px 24px 0; padding: 12px 16px; border: 1px solid var(--admin-border); border-radius: 6px; color: var(--admin-sidebar); background: var(--admin-bg); }
+.admin-orders-page .admin-order-cancel-modal .admin-modal__title { margin: 0; font-size: 20px; }
+.admin-orders-page .admin-order-cancel-modal .admin-modal__body { overflow-wrap: anywhere; }
+.admin-orders-page .admin-order-cancel-modal .admin-modal__footer { flex-wrap: wrap; }
+</style>

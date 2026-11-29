@@ -1,97 +1,118 @@
-const fs = require("fs");
-const path = require("path");
+const fs = require("node:fs/promises");
+const path = require("node:path");
 
 const UPLOAD_ROOT = path.resolve(__dirname, "../../public/uploads");
+const UPLOAD_SCOPES = ["products", "categories", "banners", "news", "users"];
+// Current generated names and legacy uploads all use these simple filenames.
+// Leave unusual names untouched rather than risk ambiguous URL interpretation.
+const IMAGE_FILENAME = /^[a-z0-9_-][a-z0-9_.-]*\.(?:jpe?g|png|gif|webp)$/i;
+
+function normalizeUploadUrl(url) {
+  if (typeof url !== "string") return null;
+  let value;
+  try { value = decodeURIComponent(url.trim().split(/[?#]/, 1)[0]); }
+  catch { return null; }
+  const parts = value.split("/");
+  if (parts.length !== 4 || parts[0] !== "" || parts[1].toLowerCase() !== "uploads"
+    || !UPLOAD_SCOPES.includes(parts[2].toLowerCase()) || !IMAGE_FILENAME.test(parts[3])) return null;
+  return `/uploads/${parts[2].toLowerCase()}/${parts[3]}`;
+}
 
 function resolveLocalUploadPath(scope, url) {
-  if (!/^[a-z0-9-]+$/i.test(String(scope || ""))) return null;
-  if (!url || typeof url !== "string") return null;
-
-  const prefix = `/uploads/${scope}/`;
-  const normalized = url.trim().replace(/\\/g, "/");
-  if (!normalized.startsWith(prefix)) return null;
-
-  const rawName = normalized.slice(prefix.length).split(/[?#]/, 1)[0];
-  let filename;
-  try {
-    filename = decodeURIComponent(rawName);
-  } catch (_) {
-    return null;
-  }
-
-  if (
-    !filename ||
-    filename.includes("\0") ||
-    filename !== path.basename(filename) ||
-    filename.includes("/") ||
-    filename.includes("\\")
-  ) {
-    return null;
-  }
-
-  const scopeRoot = path.resolve(UPLOAD_ROOT, scope);
-  const resolved = path.resolve(scopeRoot, filename);
-  return path.dirname(resolved) === scopeRoot ? resolved : null;
+  const normalized = normalizeUploadUrl(url);
+  if (!normalized || normalized.split("/")[2] !== scope) return null;
+  return path.join(UPLOAD_ROOT, scope, normalized.split("/")[3]);
 }
 
-async function deleteLocalUpload(scope, url) {
+function isProtectedUpload(url) {
+  const normalized = normalizeUploadUrl(url);
+  if (!normalized) return true;
+  const name = path.basename(normalized);
+  return /(?:^|[-_.])(?:default|placeholder|no[-_]?image)(?:[-_.]|$)/i.test(name)
+    || /^avatar\.(?:jpe?g|png|gif|webp)$/i.test(name);
+}
+
+// Also cover cart/order/subscription snapshots, HTML and legacy fields without
+// maintaining a second database schema for this small localhost application.
+function collectUploadUrls(value, { references = false } = {}, urls = new Set()) {
+  if (typeof value === "string") {
+    if (references) {
+      value = value.replace(/%2f/gi, "/");
+    }
+    const pattern = references
+      ? /\/uploads\/(?:products|categories|banners|news|users)\/[^\s"'<>?#\\),;]+/gi
+      : /(?:^|[\s"'=(])((?:\/uploads\/(?:products|categories|banners|news|users)\/)[^\s"'<>?#\\),;]+)/gi;
+    for (const match of value.matchAll(pattern)) {
+      const url = normalizeUploadUrl(references ? match[0] : match[1]);
+      if (url) urls.add(url);
+    }
+  } else if (Array.isArray(value)) {
+    for (const item of value) collectUploadUrls(item, { references }, urls);
+  } else if (value && [Object.prototype, null].includes(Object.getPrototypeOf(value))) {
+    for (const item of Object.values(value)) collectUploadUrls(item, { references }, urls);
+  }
+  return urls;
+}
+
+async function readUploadReferences(client) {
+  const db = client.db();
+  const references = new Set();
+  const collections = await db.listCollections({}, { nameOnly: true }).toArray();
+  for (const { name } of collections) {
+    if (name.startsWith("system.")) continue;
+    for await (const document of db.collection(name).find({})) {
+      for (const url of collectUploadUrls(document, { references: true })) {
+        references.add(url.toLowerCase());
+      }
+    }
+  }
+  return references;
+}
+
+async function isManagedUploadFile(scope, url) {
   const filePath = resolveLocalUploadPath(scope, url);
-  if (!filePath) return false;
+  if (!filePath || isProtectedUpload(url)) return false;
+  // Never follow a link/junction out of the allowed upload folders.
+  for (const directory of [UPLOAD_ROOT, path.join(UPLOAD_ROOT, scope)]) {
+    const stat = await fs.lstat(directory);
+    if (!stat.isDirectory() || stat.isSymbolicLink()) return false;
+  }
+  const stat = await fs.lstat(filePath);
+  return stat.isFile() && !stat.isSymbolicLink();
+}
+
+// Keep files on ANY inspection error; cleanup must not turn a committed DB
+// mutation into an API failure. Call only after the database commit.
+async function deleteUnreferencedUpload(client, scope, url) {
   try {
-    await fs.promises.unlink(filePath);
+    if (!await isManagedUploadFile(scope, url)) return false;
+    const references = await readUploadReferences(client);
+    if (references.has(normalizeUploadUrl(url).toLowerCase())) return false;
+    await fs.unlink(resolveLocalUploadPath(scope, url));
     return true;
   } catch (error) {
-    if (error.code !== "ENOENT") {
-      console.warn(`Cannot delete local ${scope} upload:`, error.message);
-    }
+    if (error.code !== "ENOENT") console.warn("Cannot safely clean upload:", error.code || error.name);
     return false;
   }
 }
 
-// Files can be reused by another record or embedded in CMS/order snapshots.
-// Failure to inspect references leaves the file intact; DB deletion is already
-// committed, so cleanup must never turn a successful DELETE into a false error.
-async function deleteUnreferencedUpload(client, scope, url) {
-  if (!resolveLocalUploadPath(scope, url)) return false;
-  const escaped = url
-    .split(/[?#]/, 1)[0]
-    .replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const match = new RegExp(escaped, "i");
-  const fieldsByCollection = {
-    categories: ["image_url"],
-    products: ["thumbnail", "images", "description", "shortDescription"],
-    news: ["thumbnail", "content", "summary"],
-    banners: ["imageUrl", "mobileImageUrl", "description"],
-    users: ["avatar_url"],
-    orders: [
-      "items.thumbnail",
-      "items.image",
-      "items.image_url",
-      "items.images",
-    ],
-  };
-  try {
-    for (const [collection, fields] of Object.entries(fieldsByCollection)) {
-      if (
-        await client
-          .db()
-          .collection(collection)
-          .findOne(
-            { $or: fields.map((field) => ({ [field]: match })) },
-            { projection: { _id: 1 } },
-          )
-      )
-        return false;
-    }
-    return deleteLocalUpload(scope, url);
-  } catch (error) {
-    console.warn("Cannot inspect upload references:", error.message);
-    return false;
+async function cleanupUploadValues(client, ...values) {
+  for (const url of collectUploadUrls(values)) {
+    await deleteUnreferencedUpload(client, url.split("/")[2], url);
   }
+}
+
+function requestUploadValues(req) {
+  const files = [req.file, ...Object.values(req.files || {}).flat()].filter(Boolean);
+  return [req.body, files.map((file) => {
+    if (!file.path) return null;
+    const relative = path.relative(UPLOAD_ROOT, file.path).split(path.sep).join("/");
+    return `/uploads/${relative}`;
+  })];
 }
 
 module.exports = {
-  deleteLocalUpload,
-  deleteUnreferencedUpload,
-  resolveLocalUploadPath,
+  UPLOAD_ROOT, UPLOAD_SCOPES, normalizeUploadUrl, resolveLocalUploadPath,
+  isProtectedUpload, isManagedUploadFile, collectUploadUrls, readUploadReferences,
+  deleteUnreferencedUpload, cleanupUploadValues, requestUploadValues,
 };

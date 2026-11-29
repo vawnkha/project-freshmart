@@ -1,10 +1,12 @@
 <script setup>
+import StorefrontFeedback from '@/components/user/common/StorefrontFeedback.vue';
 import PageHeading from "@/components/user/common/PageHeading.vue";
 import ExpirySelectionSummary from '@/components/user/product/ExpirySelectionSummary.vue';
 import { notify } from "@/composables/useStorefrontNotice";
 import AppState from "@/components/user/common/AppState.vue";
 import ResponsiveImage from "@/components/user/common/ResponsiveImage.vue";
 import CheckoutVoucherDialog from "@/components/user/checkout/CheckoutVoucherDialog.vue";
+import CheckoutSuccessDialog from "@/components/user/checkout/CheckoutSuccessDialog.vue";
 import { computed, onMounted, onBeforeUnmount, reactive, ref, watch, nextTick } from "vue";
 import { storeToRefs } from "pinia";
 import { useRouter } from "vue-router";
@@ -170,7 +172,7 @@ async function capturePendingPaypal(id = pendingPaypal.value?.id) {
     // must not be presented as a failed payment or invite another charge.
     cartStore.items = [];
     cartStore.subtotal = 0;
-    openSuccessModal("Thanh toán PayPal thành công");
+    openSuccessModal(result.data, PAYMENT_METHODS.PAYPAL);
   } catch (error) {
     if (!ownsCapture()) return;
     if (error?.response?.data?.code === "PAYPAL_NOT_APPROVED") rememberPaypal({ id, phase: "created" });
@@ -201,11 +203,10 @@ const newAddressForm = reactive({
 });
 
 const isSuccessModalOpen = ref(false);
-const successMessage = ref("");
+const successfulOrder = ref(null);
+const successPaymentMethod = ref("");
 const addressDialog = ref(null);
-const successDialog = ref(null);
 useDialogFocus(isAddressModalOpen, addressDialog, closeAddressModal);
-useDialogFocus(isSuccessModalOpen, successDialog, () => { isSuccessModalOpen.value = false; });
 
 const checkoutErrors = reactive({});
 const checkoutSubmitted = ref(false);
@@ -683,7 +684,7 @@ async function placeCODOrder() {
     if (!result?.data?.order?._id) throw new Error("Chưa thể xác nhận đơn hàng. Vui lòng kiểm tra lại danh sách đơn hàng.");
     cartStore.items = [];
     cartStore.subtotal = 0;
-    openSuccessModal("Đặt hàng COD thành công");
+    openSuccessModal(result.data.order, PAYMENT_METHODS.COD);
   } catch (error) {
     console.error(error);
     mapCheckoutErrors(error);
@@ -757,8 +758,9 @@ async function saveNewAddress() {
   }
 }
 
-function openSuccessModal(message) {
-  successMessage.value = message;
+function openSuccessModal(order, method) {
+  successfulOrder.value = order;
+  successPaymentMethod.value = method;
   isSuccessModalOpen.value = true;
 }
 
@@ -826,6 +828,9 @@ async function loadCheckout() {
   }
 }
 watch(() => cartStore.ownerVersion, () => {
+  isSuccessModalOpen.value = false;
+  successfulOrder.value = null;
+  successPaymentMethod.value = "";
   closeVoucherPicker();
   invalidateVoucher({ clearCode: true });
   const version = ++checkoutLoadVersion;
@@ -870,20 +875,14 @@ function checkoutMoney(value) {
 
     <div class="container">
       <div class="page-checkout" data-validation-scope>
-        <div v-if="paypalTerminalResult" class="paypal-recovery paypal-recovery--terminal" role="alert">
-          <h2>{{ paypalTerminalResult.title }}</h2>
-          <p>{{ paypalTerminalResult.message }}</p>
-          <button type="button" class="text-button" @click="rememberPaypalTerminal(null)">Đã hiểu</button>
-        </div>
-        <div v-if="pendingPaypal" class="paypal-recovery" role="status">
-          <h2>Tiếp tục giao dịch PayPal</h2>
-          <p>Giao dịch trước chưa được xác nhận hoàn tất. Kiểm tra lại giao dịch này trước khi tạo thanh toán khác.</p>
-          <p v-if="paypalError" class="form-error" role="alert">{{ paypalError }}</p>
-          <button type="button" class="btn btn-primary" :disabled="submitting" @click="capturePendingPaypal()">
-            {{ submitting ? 'Đang kiểm tra...' : 'Kiểm tra và hoàn tất giao dịch' }}
-          </button>
-          <button type="button" v-if="pendingPaypal.phase === 'created'" class="text-button" @click="rememberPaypal(null); refreshPaypalButtons()">Đóng giao dịch chưa thanh toán</button>
-        </div>
+        <StorefrontFeedback :message="paypalTerminalResult?.message || paypalError || (pendingPaypal ? 'Giao dịch trước chưa được xác nhận hoàn tất. Kiểm tra lại giao dịch này trước khi tạo thanh toán khác.' : '')" :type="paypalTerminalResult || paypalError ? 'error' : 'info'" :persistent="!!(pendingPaypal || paypalTerminalResult)">
+          <button v-if="paypalTerminalResult" type="button" @click="rememberPaypalTerminal(null)">Đã hiểu</button>
+          <template v-else-if="pendingPaypal">
+            <button type="button" :disabled="submitting" @click="capturePendingPaypal()">{{ submitting ? 'Đang kiểm tra...' : 'Kiểm tra và hoàn tất giao dịch' }}</button>
+            <button v-if="pendingPaypal.phase === 'created'" type="button" @click="rememberPaypal(null); refreshPaypalButtons()">Đóng giao dịch chưa thanh toán</button>
+          </template>
+          <button v-else-if="paypalError" type="button" @click="renderPaypalButtons">Thử lại PayPal</button>
+        </StorefrontFeedback>
         <AppState
           v-if="pageError"
           kind="error"
@@ -1242,10 +1241,7 @@ function checkoutMoney(value) {
                 >
                   <div ref="paypalContainer"></div>
                   <p v-if="paypalLoading" role="status">Đang tải PayPal...</p>
-                  <div v-if="paypalError && !pendingPaypal && !paypalTerminalResult" role="alert">
-                    <p class="form-error">{{ paypalError }}</p>
-                    <button type="button" class="text-button" @click="renderPaypalButtons">Thử lại PayPal</button>
-                  </div>
+
                 </div>
 
                 <div
@@ -1401,33 +1397,13 @@ function checkoutMoney(value) {
           </div>
         </div>
 
-        <div v-if="isSuccessModalOpen" class="success-modal-overlay">
-          <div
-            ref="successDialog"
-            tabindex="-1"
-            class="success-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Đặt hàng thành công"
-          >
-            <div class="success-modal-icon">✓</div>
-            <h2 class="success-modal-title">Thành công</h2>
-            <p class="success-modal-text">{{ successMessage }}</p>
-
-            <div class="success-modal-actions">
-              <router-link class="btn btn-primary" to="/profile?tab=orders"
-                >Xem đơn hàng</router-link
-              >
-              <button
-                  type="button"
-                class="btn btn-primary"
-                @click="closeSuccessModalAndRedirect"
-              >
-                Về trang chủ
-              </button>
-            </div>
-          </div>
-        </div>
+        <CheckoutSuccessDialog
+          v-if="isSuccessModalOpen" :model-value="isSuccessModalOpen"
+          :order="successfulOrder" :payment-method="successPaymentMethod"
+          @update:model-value="!$event && closeSuccessModalAndRedirect()"
+          @view-orders="isSuccessModalOpen = false"
+          @go-home="closeSuccessModalAndRedirect"
+        />
       </div>
     </div>
   </div>

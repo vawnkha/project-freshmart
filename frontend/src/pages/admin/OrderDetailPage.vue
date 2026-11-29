@@ -1,9 +1,11 @@
 <script setup>
+import { adminAlert } from '@/services/admin-dialog.service';
 import { computed, onMounted, ref } from "vue";
 import { useRoute } from "vue-router";
 import ordersService from "@/services/orders.service";
 import { useAuthStore } from "@/stores/user/auth";
 import { hasPermission } from "@/utils/permission.util";
+import OrderExpiryNote from "@/components/admin/orders/OrderExpiryNote.vue";
 
 const route = useRoute();
 const authStore = useAuthStore();
@@ -67,7 +69,7 @@ function alertReason(reason) {
 async function handleSendInvoice() {
   if (sendingInvoice.value) return;
   if (!canUpdateOrders.value) {
-    alert("Ban khong co quyen cap nhat don hang");
+    (await adminAlert("Ban khong co quyen cap nhat don hang"));
     return;
   }
 
@@ -76,10 +78,10 @@ async function handleSendInvoice() {
 
     const res = await ordersService.sendInvoice(order.value._id);
 
-    alert(res.queued ? "Đã đưa hóa đơn vào hàng đợi gửi" : res.message || "Yêu cầu gửi hóa đơn đã được tiếp nhận");
+    (await adminAlert(res.queued ? "Đã đưa hóa đơn vào hàng đợi gửi" : res.message || "Yêu cầu gửi hóa đơn đã được tiếp nhận"));
     await fetchOrder();
   } catch (err) {
-    alert(err?.response?.data?.message || "Lỗi gửi hóa đơn");
+    (await adminAlert(err?.response?.data?.message || "Lỗi gửi hóa đơn"));
   } finally {
     sendingInvoice.value = false;
   }
@@ -115,6 +117,7 @@ onMounted(fetchOrder);
         </table>
       </div>
       <p>{{ order.deliveryAlert.guidance }}</p>
+      <OrderExpiryNote :order="order" />
     </section>
     <details v-if="canUpdateOrders && ['shipping', 'completed', 'cancel_pending'].includes(order.status)" class="admin-panel admin-disclosure">
       <summary class="admin-panel__header">Xác nhận đã nhận hàng hoàn</summary>
@@ -330,38 +333,126 @@ onMounted(fetchOrder);
 </template>
 <style>
 @media print {
-  body * {
+  @page { size: A4 portrait; margin: 12mm; }
+
+  /* Keep the desktop invoice layout on paper; A4 also matches the mobile
+     breakpoints. Reset the shell so invisible navigation leaves no extra pages. */
+  body:has(.admin-invoice-panel) {
+    margin: 0 !important;
+    background: var(--admin-card) !important;
+  }
+
+  body:has(.admin-invoice-panel) * {
     visibility: hidden;
   }
 
-  .admin-invoice-panel,
-  .admin-invoice-panel * {
+  body:has(.admin-invoice-panel) .admin-invoice-panel,
+  body:has(.admin-invoice-panel) .admin-invoice-panel * {
     visibility: visible;
+    /* Bootstrap's print reset otherwise forces every label to black. */
+    color: var(--invoice-print-ink) !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  body:has(.admin-invoice-panel) .admin-layout,
+  body:has(.admin-invoice-panel) .admin-shell,
+  body:has(.admin-invoice-panel) .admin-content,
+  body:has(.admin-invoice-panel) .admin-page {
+    display: block;
+    position: static;
+    width: auto;
+    min-width: 0;
+    height: auto;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+  }
+
+  body:has(.admin-invoice-panel) #app > :not(.admin-layout),
+  body:has(.admin-invoice-panel) .admin-page > :not(.admin-page):not(.admin-invoice-panel),
+  body:has(.admin-invoice-panel) .admin-topbar,
+  body:has(.admin-invoice-panel) .admin-sidebar,
+  body:has(.admin-invoice-panel) .admin-toast-container,
+  body:has(.admin-invoice-panel) .expiry-navigation-toggle,
+  body:has(.admin-invoice-panel) .expiry-navigation-backdrop,
+  .admin-invoice-panel .invoice-actions {
+    display: none !important;
   }
 
   .admin-invoice-panel {
-    position: absolute;
-    left: 0;
-    top: 0;
+    --invoice-print-ink: #455d78;
+    --invoice-print-surface: #fafbfd;
+    position: static;
     width: 100%;
+    margin: 0;
+    overflow: visible;
+    border-radius: 0;
+    background: var(--admin-card) !important;
+    font-size: 10pt;
+    line-height: 1.45;
     box-shadow: none !important;
     border: 0 !important;
   }
 
-  .invoice-actions,
-  .admin-topbar,
-  .admin-sidebar,
-  .admin-page-title {
-    display: none !important;
+  .admin-invoice-panel .admin-panel__header {
+    padding: 0 0 8px;
+    margin-bottom: 12px;
+    border-color: var(--admin-border);
+    font-size: 11pt;
   }
 
-  .admin-panel__header {
-    border-bottom: 1px solid #ddd !important;
+  .admin-invoice-panel .admin-panel__body { padding: 0; }
+  .admin-invoice-panel .invoice-hero { flex-direction: row; align-items: flex-start; margin-bottom: 12px; padding-bottom: 12px; break-inside: avoid; }
+  .admin-invoice-panel .invoice-hero__left { gap: 10px; }
+  .admin-invoice-panel .invoice-hero__icon { width: 40px; height: 40px; font-size: 22px; background: var(--invoice-print-surface) !important; }
+  .admin-invoice-panel .invoice-hero__title { font-size: 20pt; }
+  .admin-invoice-panel .invoice-hero__date { font-size: 9pt; }
+  .admin-invoice-panel .invoice-hero__status { flex-shrink: 0; }
+  body:has(.admin-invoice-panel) .invoice-hero__status .admin-badge {
+    color: var(--admin-card) !important;
+    background: var(--admin-info) !important;
   }
 
-  .admin-table th,
-  .admin-table td {
-    border-color: #ddd !important;
+  .admin-invoice-panel .invoice-info-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; break-inside: avoid; }
+  .admin-invoice-panel .invoice-card { min-width: 0; padding: 12px; background: var(--invoice-print-surface) !important; }
+  .admin-invoice-panel .invoice-card__title { margin-bottom: 10px; font-size: 11pt; }
+  .admin-invoice-panel .invoice-card__line { grid-template-columns: 76px minmax(0, 1fr); gap: 8px; margin-bottom: 6px; font-size: 9pt; }
+  body:has(.admin-invoice-panel) .invoice-card__line span { color: var(--admin-text) !important; }
+  .admin-invoice-panel .invoice-card__line strong { overflow-wrap: anywhere; }
+
+  .admin-invoice-panel .table-responsive { overflow: visible; border: 0; }
+  .admin-invoice-panel .admin-table--invoice { table-layout: fixed; }
+  .admin-invoice-panel .admin-table--invoice th:nth-child(1) { width: 9%; }
+  .admin-invoice-panel .admin-table--invoice th:nth-child(2) { width: 43%; }
+  .admin-invoice-panel .admin-table--invoice th:nth-child(3) { width: 17%; }
+  .admin-invoice-panel .admin-table--invoice th:nth-child(4) { width: 11%; }
+  .admin-invoice-panel .admin-table--invoice th:nth-child(5) { width: 20%; }
+  .admin-invoice-panel .admin-table th,
+  .admin-invoice-panel .admin-table td { padding: 8px; border-color: var(--admin-border); font-size: 9pt; overflow-wrap: anywhere; }
+  .admin-invoice-panel .admin-table th { background: var(--invoice-print-surface) !important; }
+  .admin-invoice-panel .admin-table thead { display: table-header-group; }
+  .admin-invoice-panel .admin-table tr { break-inside: avoid; }
+  .admin-invoice-panel .invoice-thumb,
+  .admin-invoice-panel .admin-thumb-placeholder { width: 42px; height: 42px; }
+  .admin-invoice-panel .invoice-thumb { object-fit: contain; }
+
+  /* A table keeps the payment note and complete totals together in Chromium's
+     paged layout, where a grid can still split the final total onto a new page. */
+  .admin-invoice-panel .invoice-bottom { display: table; table-layout: fixed; width: 100%; margin-top: 14px; break-inside: avoid; page-break-inside: avoid; }
+  .admin-invoice-panel .invoice-payment-box { display: table-cell; padding-right: 16px; vertical-align: top; }
+  .admin-invoice-panel .invoice-total-box { display: table-cell; width: 270px; vertical-align: top; }
+  .admin-invoice-panel .admin-table--total { break-inside: avoid; }
+  .admin-invoice-panel .admin-table--total th { width: 40%; }
+  .admin-invoice-panel .invoice-section-title { margin-bottom: 8px; font-size: 12pt; }
+  .admin-invoice-panel .invoice-payment-tag { min-height: 28px; margin-bottom: 8px; }
+  .admin-invoice-panel .invoice-note { padding: 10px; font-size: 9pt; background: var(--invoice-print-surface) !important; }
+  .admin-invoice-panel .admin-table .invoice-total-final { font-size: 13pt; }
+  .admin-invoice-panel i::before { color: inherit !important; }
+
+  .admin-invoice-panel a[href]::after {
+    content: none !important;
   }
 }
 </style>

@@ -1,4 +1,5 @@
 <script setup>
+import { adminAlert, adminConfirm } from '@/services/admin-dialog.service';
 import { computed, onMounted, reactive, ref, watch } from "vue";
 import { useSchemaForm } from "@/composables/useSchemaForm";
 import { toTypedSchema } from "@vee-validate/zod";
@@ -161,7 +162,7 @@ async function fetchCategories() {
     categories.value = normalizeList(res);
   } catch (error) {
     console.error(error);
-    alert(error?.response?.data?.message || "Không thể tải danh mục tin tức");
+    (await adminAlert(error?.response?.data?.message || "Không thể tải danh mục tin tức"));
   } finally {
     loading.value = false;
   }
@@ -196,10 +197,10 @@ async function submitForm() {
   try {
     if (modalMode.value === "create") {
       await newsCategoryService.create(buildPayload());
-      alert("Tạo danh mục tin tức thành công");
+      (await adminAlert("Tạo danh mục tin tức thành công"));
     } else {
       await newsCategoryService.update(currentId.value, buildPayload());
-      alert("Cập nhật danh mục tin tức thành công");
+      (await adminAlert("Cập nhật danh mục tin tức thành công"));
     }
 
     closeModal();
@@ -207,22 +208,22 @@ async function submitForm() {
   } catch (error) {
     console.error(error);
     setErrors(mapBackendValidationErrors(error));
-    alert(error?.response?.data?.message || "Không thể lưu danh mục tin tức");
+    (await adminAlert(error?.response?.data?.message || "Không thể lưu danh mục tin tức"));
   } finally {
     saving.value = false;
   }
 }
 
 async function removeCategory(item) {
-  if (!window.confirm("Bạn có chắc muốn xóa danh mục tin tức này?\n\nDữ liệu sau khi xóa sẽ không thể khôi phục.")) return;
+  if (!(await adminConfirm("Bạn có chắc muốn xóa danh mục tin tức này?\n\nDữ liệu sau khi xóa sẽ không thể khôi phục."))) return;
 
   try {
     await newsCategoryService.remove(getId(item));
     await fetchCategories();
-    alert("Đã xóa danh mục tin tức");
+    (await adminAlert("Đã xóa danh mục tin tức"));
   } catch (error) {
     console.error(error);
-    alert(error?.response?.data?.message || "Không thể xóa danh mục tin tức");
+    (await adminAlert(error?.response?.data?.message || "Không thể xóa danh mục tin tức"));
   }
 }
 

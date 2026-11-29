@@ -122,7 +122,7 @@ const expanded = ref(false);
             <dd>{{ number(model.failed) }}</dd>
           </div>
           <div>
-            <dt>Chờ xác nhận giá / thanh toán</dt>
+            <dt>Chờ thanh toán</dt>
             <dd>{{ number(model.awaitingCustomer) }}</dd>
           </div>
           <div>

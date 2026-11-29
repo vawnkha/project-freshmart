@@ -1,4 +1,5 @@
 <script setup>
+import StorefrontFeedback from '@/components/user/common/StorefrontFeedback.vue';
 import { userError, userFieldErrors, userMessage } from "@/utils/user-error.util";
 import PasswordField from "@/components/user/auth/PasswordField.vue";
 import { useAuthRequestContext } from "@/components/user/auth/useAuthRequestContext";
@@ -142,12 +143,8 @@ async function handleRegister() {
           {{ fieldErrors[field.key] || (field.key === 'password' ? 'Sử dụng từ 8 đến 128 ký tự.' : '') }}
         </div>
       </div>
-      <div v-if="errorMessage" class="alert alert-danger" role="alert">
-        {{ errorMessage }}
-      </div>
-      <div v-if="successMessage" class="alert alert-success" role="status">
-        {{ successMessage }}
-      </div>
+
+
       <button
         class="btn btn-primary btn-block"
         type="submit"
@@ -160,6 +157,7 @@ async function handleRegister() {
         <span>Đã có tài khoản?</span
         ><router-link to="/login">Đăng nhập</router-link>
       </div>
+      <StorefrontFeedback :message="errorMessage || successMessage" :type="errorMessage ? 'error' : 'success'" />
     </form></AuthPanel
   >
 </template>

@@ -1,4 +1,5 @@
 <script setup>
+import { adminAlert, adminConfirm } from '@/services/admin-dialog.service';
 import { normalizeId } from "@/utils/id.util";
 import { computed, onMounted, reactive, ref, watch } from "vue";
 import { useRouter } from "vue-router";
@@ -111,39 +112,39 @@ async function fetchData() {
     suppliers.value = normalizeList(supplierRes);
   } catch (error) {
     console.error(error);
-    alert(error?.response?.data?.message || "Không thể tải phiếu nhập");
+    (await adminAlert(error?.response?.data?.message || "Không thể tải phiếu nhập"));
   } finally {
     loading.value = false;
   }
 }
 
 async function confirmImport(item) {
-  if (!window.confirm("Xác nhận nhập kho phiếu này?")) return;
+  if (!(await adminConfirm("Xác nhận nhập kho phiếu này?"))) return;
 
   actionLoadingId.value = getId(item);
   try {
     await purchaseOrderService.confirmImport(getId(item));
     await fetchData();
-    alert("Nhập kho thành công");
+    (await adminAlert("Nhập kho thành công"));
   } catch (error) {
     console.error(error);
-    alert(error?.response?.data?.message || "Không thể nhập kho");
+    (await adminAlert(error?.response?.data?.message || "Không thể nhập kho"));
   } finally {
     actionLoadingId.value = "";
   }
 }
 
 async function cancelOrder(item) {
-  if (!window.confirm("Hủy phiếu nhập này?")) return;
+  if (!(await adminConfirm("Hủy phiếu nhập này?"))) return;
 
   actionLoadingId.value = getId(item);
   try {
     await purchaseOrderService.cancel(getId(item));
     await fetchData();
-    alert("Hủy phiếu nhập thành công");
+    (await adminAlert("Hủy phiếu nhập thành công"));
   } catch (error) {
     console.error(error);
-    alert(error?.response?.data?.message || "Không thể hủy phiếu nhập");
+    (await adminAlert(error?.response?.data?.message || "Không thể hủy phiếu nhập"));
   } finally {
     actionLoadingId.value = "";
   }

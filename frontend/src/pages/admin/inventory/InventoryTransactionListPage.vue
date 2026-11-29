@@ -1,4 +1,5 @@
 <script setup>
+import { adminAlert } from '@/services/admin-dialog.service';
 import { normalizeId } from "@/utils/id.util";
 import { computed, onMounted, reactive, ref, watch } from "vue";
 import { useRoute } from "vue-router";
@@ -30,11 +31,9 @@ const filteredTransactions = computed(() => {
       [
         item.itemCode,
         item.itemName,
-        item.batchNumber,
+        item.createdByName,
         item.note,
         referenceText,
-        normalizeId(item.batchId),
-        normalizeId(item.inventoryItemId),
       ]
         .filter(Boolean)
         .some((value) => String(value).toLowerCase().includes(q));
@@ -109,14 +108,14 @@ function formatReference(reference) {
 }
 
 function itemOptionLabel(item) {
-  return [item.itemCode, item.itemName].filter(Boolean).join(" - ") || getId(item);
+  return [item.itemCode, item.itemName].filter(Boolean).join(" - ") || "Chưa có tên hàng";
 }
 
 function selectedInventoryItemLabel() {
   const item = inventoryItems.value.find(
     (entry) => getId(entry) === filters.inventoryItemId,
   );
-  return item ? itemOptionLabel(item) : filters.inventoryItemId;
+  return item ? itemOptionLabel(item) : "Hàng kho đã chọn";
 }
 
 function syncQueryFilter() {
@@ -131,7 +130,7 @@ async function fetchTransactions() {
     transactions.value = normalizeList(res);
   } catch (error) {
     console.error(error);
-    alert(error?.response?.data?.message || "Không thể tải giao dịch kho");
+    (await adminAlert(error?.response?.data?.message || "Không thể tải giao dịch kho"));
   } finally {
     loading.value = false;
   }
@@ -220,7 +219,7 @@ onMounted(() => {
               v-model="filters.keyword"
               type="text"
               class="admin-toolbar__input"
-              placeholder="Tìm mã hàng, tên hàng, batch, reference"
+              placeholder="Tìm mã hàng, tên hàng, người thực hiện, ghi chú"
             />
           </div>
           <div class="col-md-3">
@@ -266,7 +265,7 @@ onMounted(() => {
                 <th>Hàng kho</th>
                 <th>Số lượng</th>
                 <th>Tồn trước/sau</th>
-                <th>Batch</th>
+                <th>Người thực hiện</th>
                 
                 <th>Ghi chú</th>
                 <th>Ngày tạo</th>
@@ -282,13 +281,11 @@ onMounted(() => {
                 <td>
                   <strong>{{ item.itemCode || "---" }}</strong>
                   <div class="inventory-sub">{{ item.itemName || "---" }}</div>
-                  <div class="inventory-sub">Item: {{ normalizeId(item.inventoryItemId) }}</div>
                 </td>
                 <td>{{ item.quantity || 0 }}</td>
                 <td>{{ item.beforeQuantity || 0 }} -> {{ item.afterQuantity || 0 }}</td>
                 <td>
-                  <strong>{{ item.batchNumber || "---" }}</strong>
-                  <div class="inventory-sub">{{ normalizeId(item.batchId) || "---" }}</div>
+                  {{ item.createdByName || "Không ghi nhận" }}
                 </td>
                 
                 <td>{{ item.note || "---" }}</td>

@@ -2,7 +2,7 @@ const ApiError = require("../api-error");
 const ProductsService = require("../services/products.service");
 const CategoryService = require("../services/categories.service");
 const MongoDB = require("../utils/mongodb.util");
-const { deleteUnreferencedUpload } = require("../utils/local-upload.util");
+const { cleanupUploadValues, requestUploadValues } = require("../utils/local-upload.util");
 exports.purchaseOptions = async (req, res, next) => {
   try { res.send(await new (require('../services/expiry-choice.service'))(MongoDB.client).options(req.params.id, Number(req.query.quantity || 1))); }
   catch (error) { next(error); }
@@ -15,15 +15,6 @@ exports.compare = async (req, res, next) => {
   } catch (error) { return next(error); }
 };
 
-async function safeDeleteLocalImage(imageUrl) {
-  return deleteUnreferencedUpload(MongoDB.client, "products", imageUrl);
-}
-
-async function safeDeleteLocalImages(urls) {
-  if (!Array.isArray(urls)) return;
-  await Promise.all(urls.map((u) => safeDeleteLocalImage(u)));
-}
-
 function buildUrl(file) {
   return `/uploads/products/${file.filename}`;
 }
@@ -35,22 +26,21 @@ function isApiError(error) {
 exports.create = async (req, res, next) => {
   try {
     const { name, category_id, inventoryItemId } = req.body;
-    if (!name) return next(new ApiError(400, "name là bắt buộc"));
+    if (!name) throw new ApiError(400, "name là bắt buộc");
     if (!category_id && !inventoryItemId) {
-      return next(new ApiError(400, "category_id là bắt buộc"));
+      throw new ApiError(400, "category_id là bắt buộc");
     }
 
     const thumbFile = req.files?.thumbnail?.[0];
     const imageFiles = req.files?.images || [];
 
     if (imageFiles.length > 4) {
-      await cleanUploadedFiles(req);
-      return next(new ApiError(400, "Images tối đa 4 ảnh"));
+      throw new ApiError(400, "Images tối đa 4 ảnh");
     }
 
     const service = new ProductsService(MongoDB.client);
     const thumbnail = thumbFile ? buildUrl(thumbFile) : req.body.thumbnail || "";
-    const images = imageFiles.map(buildUrl);
+    const images = imageFiles.length ? imageFiles.map(buildUrl) : req.body.images || [];
 
     const created = await service.create({
       ...req.body,
@@ -58,12 +48,13 @@ exports.create = async (req, res, next) => {
       images,
     });
 
+    await cleanupUploadValues(MongoDB.client, requestUploadValues(req));
     return res.status(201).send({
       message: "Tạo sản phẩm thành công",
       data: created,
     });
   } catch (error) {
-    await cleanUploadedFiles(req);
+    await cleanupUploadValues(MongoDB.client, requestUploadValues(req));
     return next(isApiError(error) ? error : new ApiError(400, error.message));
   }
 };
@@ -148,32 +139,22 @@ exports.findOne = async (req, res, next) => {
   }
 };
 
-async function cleanUploadedFiles(req) {
-  const thumb = req.files?.thumbnail?.[0];
-  const images = req.files?.images || [];
-  if (thumb) await safeDeleteLocalImage(buildUrl(thumb));
-  if (images.length) await safeDeleteLocalImages(images.map(buildUrl));
-}
-
 exports.update = async (req, res, next) => {
-  if (Object.keys(req.body).length === 0) {
-    return next(new ApiError(400, "Dữ liệu để cập nhật không được để trống"));
-  }
-
   try {
+    if (Object.keys(req.body).length === 0) {
+      throw new ApiError(400, "Dữ liệu để cập nhật không được để trống");
+    }
     const productService = new ProductsService(MongoDB.client);
     const existed = await productService.findById(req.params.id);
     if (!existed) {
-      await cleanUploadedFiles(req);
-      return next(new ApiError(404, "Sản phẩm không tồn tại"));
+      throw new ApiError(404, "Sản phẩm không tồn tại");
     }
 
     const payload = { ...req.body };
     const newThumbFile = req.files?.thumbnail?.[0];
     const newImageFiles = req.files?.images || [];
     if (newImageFiles.length > 4) {
-      await cleanUploadedFiles(req);
-      return next(new ApiError(400, "Images tối đa 4 ảnh"));
+      throw new ApiError(400, "Images tối đa 4 ảnh");
     }
     if (newThumbFile) {
       const newThumbUrl = buildUrl(newThumbFile);
@@ -186,19 +167,17 @@ exports.update = async (req, res, next) => {
 
     const result = await productService.update(req.params.id, payload);
     if (!result) {
-      await cleanUploadedFiles(req);
-      return next(new ApiError(500, "Lỗi khi cập nhật sản phẩm"));
+      throw new ApiError(500, "Lỗi khi cập nhật sản phẩm");
     }
 
-    if (newThumbFile) await safeDeleteLocalImage(existed.thumbnail);
-    if (newImageFiles.length > 0) await safeDeleteLocalImages(existed.images);
+    await cleanupUploadValues(MongoDB.client, existed, requestUploadValues(req));
 
     return res.send({
       message: "Cập nhật sản phẩm thành công",
       data: result,
     });
   } catch (error) {
-    await cleanUploadedFiles(req);
+    await cleanupUploadValues(MongoDB.client, requestUploadValues(req));
     if (error.code === 11000 && error.keyPattern?.slug) {
       return next(new ApiError(409, "Slug sản phẩm đã tồn tại"));
     }
@@ -217,8 +196,7 @@ exports.delete = async (req, res, next) => {
     if (!deleted) {
       return next(new ApiError(404, "Sản phẩm không tồn tại"));
     }
-    await safeDeleteLocalImage(deleted.thumbnail);
-    await safeDeleteLocalImages(deleted.images);
+    await cleanupUploadValues(MongoDB.client, deleted);
 
     return res.send({ message: "Xóa sản phẩm thành công" });
   } catch (error) {
@@ -268,11 +246,13 @@ exports.createFromInventory = async (req, res, next) => {
       req.body || {},
     );
 
+    await cleanupUploadValues(MongoDB.client, requestUploadValues(req));
     return res.status(201).send({
       message: "Tạo sản phẩm từ hàng kho thành công",
       data: document,
     });
   } catch (error) {
+    await cleanupUploadValues(MongoDB.client, requestUploadValues(req));
     return next(error);
   }
 };

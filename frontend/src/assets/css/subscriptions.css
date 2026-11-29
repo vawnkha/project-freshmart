@@ -46,7 +46,7 @@
 .subscription-error { color:var(--danger,var(--admin-danger)); overflow-wrap:anywhere; }
 .subscription-status { display:inline-block; font-size:13px; line-height:1.5; padding:var(--space-1,4px) var(--space-2,8px); border-radius:var(--space-1,4px); background:var(--mist,var(--admin-bg)); color:var(--body-ink,var(--admin-text)); white-space:normal; font-weight:500; }
 .subscription-status[data-status="active"],.subscription-status[data-status="order_created"] { background:var(--success-soft,var(--admin-bg)); color:var(--success,var(--admin-sidebar)); }
-.subscription-status[data-status="paused"],.subscription-status[data-status="pending_payment"],.subscription-status[data-status="pending_confirmation"],.subscription-status[data-status="processing"] { background:var(--warning-soft,var(--admin-bg)); color:var(--warning,var(--admin-sidebar)); }
+.subscription-status[data-status="waiting_stock"],.subscription-status[data-status="paused"],.subscription-status[data-status="pending_payment"],.subscription-status[data-status="pending_confirmation"],.subscription-status[data-status="processing"] { background:var(--warning-soft,var(--admin-bg)); color:var(--warning,var(--admin-sidebar)); }
 .subscription-status[data-status="failed"],.subscription-status[data-status="cancelled"] { background:var(--danger-soft,var(--admin-bg)); color:var(--danger,var(--admin-sidebar-dark)); }
 .subscription-history,.subscription-preview { min-width:0; }
 .user-app.sage-storefront .subscription-history h2,.user-app.sage-storefront .subscription-preview h2,.user-app.sage-storefront .subscription-card>h2 { font-size:22px; margin:0 0 var(--space-4,16px); }
@@ -148,7 +148,7 @@
 .subscription-admin-row>* { min-width:0; }
 .subscription-admin-table-heading { display:grid; grid-template-columns:minmax(0,1.2fr) minmax(0,1.6fr) minmax(0,1fr) minmax(0,.8fr); gap:16px; padding-bottom:12px; font-weight:600; font-size:14px; }
 .subscription-admin .subscription-status[data-status="active"],.subscription-admin .subscription-status[data-status="order_created"] { background:color-mix(in srgb,var(--admin-success) 15%,var(--admin-card)); }
-.subscription-admin .subscription-status[data-status="paused"],.subscription-admin .subscription-status[data-status="pending_payment"],.subscription-admin .subscription-status[data-status="pending_confirmation"],.subscription-admin .subscription-status[data-status="processing"] { background:color-mix(in srgb,var(--admin-warning) 18%,var(--admin-card)); }
+.subscription-admin .subscription-status[data-status="waiting_stock"],.subscription-admin .subscription-status[data-status="paused"],.subscription-admin .subscription-status[data-status="pending_payment"],.subscription-admin .subscription-status[data-status="pending_confirmation"],.subscription-admin .subscription-status[data-status="processing"] { background:color-mix(in srgb,var(--admin-warning) 18%,var(--admin-card)); }
 .subscription-admin .subscription-status[data-status="failed"],.subscription-admin .subscription-status[data-status="cancelled"] { background:color-mix(in srgb,var(--admin-danger) 15%,var(--admin-card)); }
 .subscription-admin-row p { font-size:14px; margin:6px 0; }
 .subscription-admin-row ul { margin:0; padding-left:18px; }

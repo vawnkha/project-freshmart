@@ -1,4 +1,5 @@
 <script setup>
+import { adminAlert } from '@/services/admin-dialog.service';
 import { normalizeId } from "@/utils/id.util";
 import { computed, onMounted, reactive, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
@@ -130,7 +131,7 @@ async function fetchSummaries() {
     summaries.value = normalizeList(res);
   } catch (error) {
     console.error(error);
-    alert(error?.response?.data?.message || "Không thể tải tồn kho tổng");
+    (await adminAlert(error?.response?.data?.message || "Không thể tải tồn kho tổng"));
   } finally {
     loading.value = false;
   }
@@ -281,7 +282,6 @@ onMounted(() => {
                 <td>
                   <strong>{{ item.itemCode || "---" }}</strong>
                   <div class="inventory-sub">{{ item.itemName || "---" }}</div>
-                  <div class="inventory-sub">Item: {{ normalizeId(item.inventoryItemId) }}</div>
                 </td>
                 <td>{{ item.quantity || 0 }} {{ item.unit || "" }}</td>
                 <td>{{ getAvailableQuantity(item) }} {{ item.unit || "" }}</td>

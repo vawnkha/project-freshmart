@@ -1,4 +1,5 @@
 <script setup>
+import { adminAlert, adminConfirm } from '@/services/admin-dialog.service';
 import { normalizeId } from "@/utils/id.util";
 import { computed, nextTick, onMounted, reactive, ref, watch } from "vue";
 import { useSchemaForm } from "@/composables/useSchemaForm";
@@ -131,7 +132,7 @@ async function fetchData() {
     categories.value = categoryRes?.data || categoryRes || [];
   } catch (error) {
     console.error("Lỗi tải dữ liệu sản phẩm:", error);
-    alert(error?.response?.data?.message || "Không thể tải danh sách sản phẩm");
+    (await adminAlert(error?.response?.data?.message || "Không thể tải danh sách sản phẩm"));
   }
 }
 
@@ -272,11 +273,11 @@ async function submitEdit(nextStatus = editForm.status) {
     await productService.update(editForm._id, data);
     closeEditModal();
     await fetchData();
-    alert("Cập nhật sản phẩm thành công");
+    (await adminAlert("Cập nhật sản phẩm thành công"));
   } catch (error) {
     console.error("Lỗi cập nhật sản phẩm:", error);
     setEditErrors(mapBackendValidationErrors(error));
-    alert(error?.response?.data?.message || "Cập nhật sản phẩm thất bại");
+    (await adminAlert(error?.response?.data?.message || "Cập nhật sản phẩm thất bại"));
   } finally {
     saving.value = false;
   }
@@ -325,7 +326,7 @@ function publishWithPrice() {
 }
 
 async function removeProduct(id) {
-  if (!window.confirm("Bạn có chắc muốn xóa sản phẩm này?\n\nDữ liệu sau khi xóa sẽ không thể khôi phục.")) return;
+  if (!(await adminConfirm("Bạn có chắc muốn xóa sản phẩm này?\n\nDữ liệu sau khi xóa sẽ không thể khôi phục."))) return;
 
   try {
     await productService.delete(id);
@@ -335,10 +336,10 @@ async function removeProduct(id) {
     }
 
     await fetchData();
-    alert("Xóa sản phẩm thành công");
+    (await adminAlert("Xóa sản phẩm thành công"));
   } catch (error) {
     if (!error?.response || error.response.status >= 500) console.error("Lỗi xóa sản phẩm:", error);
-    alert(error?.response?.data?.message || "Xóa sản phẩm thất bại");
+    (await adminAlert(error?.response?.data?.message || "Xóa sản phẩm thất bại"));
   }
 }
 

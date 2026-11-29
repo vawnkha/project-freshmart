@@ -1,6 +1,7 @@
 const ApiError = require("../api-error");
 const BannerService = require("../services/banner.service");
 const MongoDB = require("../utils/mongodb.util");
+const { cleanupUploadValues, requestUploadValues } = require("../utils/local-upload.util");
 
 function getService() {
   return new BannerService(MongoDB.client);
@@ -39,11 +40,13 @@ exports.create = async (req, res, next) => {
     const document = await getService().create(req.body, {
       userId: req.user?.id,
     });
+    await cleanupUploadValues(MongoDB.client, requestUploadValues(req));
     return res.status(201).send({
       message: "Tao banner thanh cong",
       data: document,
     });
   } catch (error) {
+    await cleanupUploadValues(MongoDB.client, requestUploadValues(req));
     return next(error);
   }
 };
@@ -53,12 +56,14 @@ exports.update = async (req, res, next) => {
     const document = await getService().update(req.params.id, req.body, {
       userId: req.user?.id,
     });
-    if (!document) return next(new ApiError(404, "Banner khong ton tai"));
+    if (!document) throw new ApiError(404, "Banner khong ton tai");
+    await cleanupUploadValues(MongoDB.client, requestUploadValues(req));
     return res.send({
       message: "Cap nhat banner thanh cong",
       data: document,
     });
   } catch (error) {
+    await cleanupUploadValues(MongoDB.client, requestUploadValues(req));
     return next(error);
   }
 };

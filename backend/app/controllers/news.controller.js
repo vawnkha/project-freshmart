@@ -1,5 +1,5 @@
 const ApiError = require("../api-error");
-const { deleteUnreferencedUpload } = require("../utils/local-upload.util");
+const { cleanupUploadValues, requestUploadValues } = require("../utils/local-upload.util");
 const NewsService = require("../services/news.service");
 const MongoDB = require("../utils/mongodb.util");
 
@@ -50,11 +50,13 @@ exports.create = async (req, res, next) => {
     const document = await getService().create(req.body, {
       userId: req.user?.id,
     });
+    await cleanupUploadValues(MongoDB.client, requestUploadValues(req));
     return res.status(201).send({
       message: "Tao bai viet thanh cong",
       data: document,
     });
   } catch (error) {
+    await cleanupUploadValues(MongoDB.client, requestUploadValues(req));
     return next(error);
   }
 };
@@ -64,12 +66,14 @@ exports.update = async (req, res, next) => {
     const document = await getService().update(req.params.id, req.body, {
       userId: req.user?.id,
     });
-    if (!document) return next(new ApiError(404, "Bai viet khong ton tai"));
+    if (!document) throw new ApiError(404, "Bai viet khong ton tai");
+    await cleanupUploadValues(MongoDB.client, requestUploadValues(req));
     return res.send({
       message: "Cap nhat bai viet thanh cong",
       data: document,
     });
   } catch (error) {
+    await cleanupUploadValues(MongoDB.client, requestUploadValues(req));
     return next(error);
   }
 };
@@ -80,7 +84,6 @@ exports.remove = async (req, res, next) => {
       userId: req.user?.id,
     });
     if (!document) return next(new ApiError(404, "Bai viet khong ton tai"));
-    await deleteUnreferencedUpload(MongoDB.client, "news", document.thumbnail);
     return res.send({
       message: "Đã xóa bài viết thành công",
       data: document,

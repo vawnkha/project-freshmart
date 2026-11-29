@@ -6,7 +6,7 @@ exports.create = async (req, res, next) => {
   try {
     const { name, email, subject, content } = req.body;
 
-    if (!name || !email || !subject || !content) {
+    if (!name || !email || !content) {
       return next(new ApiError(400, "Vui lòng nhập đầy đủ thông tin liên hệ"));
     }
 

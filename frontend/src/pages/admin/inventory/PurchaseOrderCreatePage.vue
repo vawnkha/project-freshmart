@@ -1,4 +1,5 @@
 <script setup>
+import { adminAlert } from '@/services/admin-dialog.service';
 import { computed, onMounted, reactive, ref } from "vue";
 import { useSchemaForm } from "@/composables/useSchemaForm";
 import { toTypedSchema } from "@vee-validate/zod";
@@ -220,7 +221,7 @@ async function fetchOptions() {
     inventoryItems.value = normalizeList(itemRes);
   } catch (error) {
     console.error(error);
-    alert(error?.response?.data?.message || "Không thể tải dữ liệu tạo phiếu");
+    (await adminAlert(error?.response?.data?.message || "Không thể tải dữ liệu tạo phiếu"));
   } finally {
     loading.value = false;
   }
@@ -236,7 +237,7 @@ async function submitForm() {
     const res = editingId.value ? await purchaseOrderService.update(editingId.value, buildPayload())
       : await purchaseOrderService.create(buildPayload());
     const id = editingId.value || res?.data?._id || res?.data?.insertedId;
-    alert(res?.message || "Đã lưu phiếu nhập nháp");
+    (await adminAlert(res?.message || "Đã lưu phiếu nhập nháp"));
     router.push({
       name: "admin-purchase-order-detail",
       params: { id },
@@ -244,7 +245,7 @@ async function submitForm() {
   } catch (error) {
     console.error(error);
     setErrors(mapBackendValidationErrors(error));
-    alert(error?.response?.data?.message || "Không thể tạo phiếu nhập");
+    (await adminAlert(error?.response?.data?.message || "Không thể tạo phiếu nhập"));
   } finally {
     saving.value = false;
   }
@@ -262,7 +263,7 @@ onMounted(async () => {
       form.items = (current.items || []).map((item) => ({ ...item, rowKey: nextRowKey++, inventoryItemId: normalizeId(item.inventoryItemId),
         manufacturingDate: item.manufacturingDate ? new Date(item.manufacturingDate).toISOString().slice(0, 10) : "",
         expiryDate: item.expiryDate ? new Date(item.expiryDate).toISOString().slice(0, 10) : "", }));
-    } catch (error) { alert(error?.response?.data?.message || error.message); router.replace({ name: "admin-purchase-orders" }); }
+    } catch (error) { (await adminAlert(error?.response?.data?.message || error.message)); router.replace({ name: "admin-purchase-orders" }); }
   } else addItemRow();
 });
 </script>

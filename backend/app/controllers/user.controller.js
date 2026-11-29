@@ -5,10 +5,10 @@ const MongoDB = require("../utils/mongodb.util");
 const ApiError = require("../api-error");
 const authMiddleware = require("../middlewares/auth.middleware");
 const { pickUserUpdate, sanitizeUser } = require("../utils/user.util");
-const { deleteLocalUpload } = require("../utils/local-upload.util");
+const { deleteUnreferencedUpload, cleanupUploadValues } = require("../utils/local-upload.util");
 
 async function safeDeleteLocalImage(imageUrl) {
-  return deleteLocalUpload("users", imageUrl);
+  return deleteUnreferencedUpload(MongoDB.client, "users", imageUrl);
 }
 
 async function sanitizeUserWithRbac(user) {
@@ -177,6 +177,7 @@ exports.delete = async (req, res, next) => {
     if (!result) {
       return next(new ApiError(404, "User not found"));
     }
+    await cleanupUploadValues(MongoDB.client, result);
     return res.send({ message: "User deleted successfully" });
   } catch (error) {
     next(error);

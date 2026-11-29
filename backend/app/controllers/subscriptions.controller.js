@@ -15,9 +15,6 @@ exports.detail = handler((service, req) => service.detail(req.params.id, req.use
 exports.runs = handler(async (service, req) => ({ items: (await service.detail(req.params.id, req.user.id)).runs }));
 exports.edit = handler(async (service, req) => { await service.edit(req.params.id, req.user.id, req.body); return service.detail(req.params.id, req.user.id); });
 exports.lifecycle = handler(async (service, req) => { await service.lifecycle(req.params.id, req.user.id, req.params.action); return service.detail(req.params.id, req.user.id); });
-exports.runQuote = handler((service, req) => service.runQuote(req.params.id, req.user.id, req.body.maximumTotal));
-exports.confirmRun = handler((service, req) => service.confirmRun(req.params.id, req.user.id, req.body));
-exports.rejectRun = handler((service, req) => service.rejectRun(req.params.id, req.user.id));
 exports.paypalCreate = handler((_service, req) => new PaypalCheckoutService(MongoDB.client).createSubscriptionOrder({ userId: req.user.id, runId: req.params.id }));
 exports.adminList = handler((service, req) => service.list(req.user.id, req.query, { admin: true }));
 exports.adminDetail = handler((service, req) => service.detail(req.params.id, req.user.id, { admin: true }));

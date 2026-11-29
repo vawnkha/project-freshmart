@@ -1,4 +1,5 @@
 <script setup>
+import { adminAlert, adminConfirm } from '@/services/admin-dialog.service';
 import { normalizeId } from "@/utils/id.util";
 import { computed, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
@@ -14,16 +15,10 @@ const purchaseOrder = ref(null);
 const suppliers = ref([]);
 const loading = ref(false);
 const actionLoading = ref(false);
-const importResult = ref(null);
 
 const supplier = computed(() => {
   const id = normalizeId(purchaseOrder.value?.supplierId);
   return suppliers.value.find((item) => getId(item) === id) || null;
-});
-
-const importedRows = computed(() => {
-  const rows = importResult.value?.imported || [];
-  return Array.isArray(rows) ? rows : [];
 });
 
 const purchaseItems = computed(() => {
@@ -32,18 +27,13 @@ const purchaseItems = computed(() => {
 });
 
 const firstInventoryItemId = computed(() => {
-  const fromImportedRows = importedRows.value
-    .map((row) => normalizeId(row.summary?.inventoryItemId || row.batch?.inventoryItemId))
-    .find(Boolean);
-  if (fromImportedRows) return fromImportedRows;
-
   return purchaseItems.value
     .map((item) => normalizeId(item.inventoryItemId))
     .find(Boolean) || "";
 });
 
 const canShowInventoryShortcuts = computed(
-  () => purchaseOrder.value?.status === "imported" || importedRows.value.length > 0,
+  () => purchaseOrder.value?.status === "imported",
 );
 
 function normalizeList(res) {
@@ -96,40 +86,39 @@ async function fetchData() {
     suppliers.value = normalizeList(supplierRes);
   } catch (error) {
     console.error(error);
-    alert(error?.response?.data?.message || "Không thể tải chi tiết phiếu nhập");
+    (await adminAlert(error?.response?.data?.message || "Không thể tải chi tiết phiếu nhập"));
   } finally {
     loading.value = false;
   }
 }
 
 async function confirmImport() {
-  if (!window.confirm("Xác nhận nhập kho phiếu này?")) return;
+  if (!(await adminConfirm("Xác nhận nhập kho phiếu này?"))) return;
 
   actionLoading.value = true;
   try {
     const res = await purchaseOrderService.confirmImport(route.params.id);
-    importResult.value = res?.data || null;
-    purchaseOrder.value = importResult.value?.purchaseOrder || purchaseOrder.value;
-    alert(res?.message || "Nhập kho thành công");
+    purchaseOrder.value = res?.data?.purchaseOrder || purchaseOrder.value;
+    (await adminAlert("Nhập kho thành công"));
   } catch (error) {
     console.error(error);
-    alert(error?.response?.data?.message || "Không thể nhập kho");
+    (await adminAlert(error?.response?.data?.message || "Không thể nhập kho"));
   } finally {
     actionLoading.value = false;
   }
 }
 
 async function cancelOrder() {
-  if (!window.confirm("Hủy phiếu nhập này?")) return;
+  if (!(await adminConfirm("Hủy phiếu nhập này?"))) return;
 
   actionLoading.value = true;
   try {
     const res = await purchaseOrderService.cancel(route.params.id);
     purchaseOrder.value = res?.data || purchaseOrder.value;
-    alert(res?.message || "Hủy phiếu nhập thành công");
+    (await adminAlert(res?.message || "Hủy phiếu nhập thành công"));
   } catch (error) {
     console.error(error);
-    alert(error?.response?.data?.message || "Không thể hủy phiếu nhập");
+    (await adminAlert(error?.response?.data?.message || "Không thể hủy phiếu nhập"));
   } finally {
     actionLoading.value = false;
   }
@@ -279,53 +268,6 @@ onMounted(fetchData);
         </div>
       </section>
 
-      <section v-if="importedRows.length" class="admin-panel mt-3">
-        <div class="admin-panel__header">
-          Kết quả sau confirm import: batch / summary / transaction
-        </div>
-        <div class="admin-panel__body">
-          <div class="table-responsive">
-            <table class="admin-table admin-table--orders">
-              <thead>
-                <tr>
-                  <th>#</th>
-                  <th>Batch</th>
-                  <th>Summary</th>
-                  <th>Transaction</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="(row, index) in importedRows" :key="index">
-                  <td>{{ index + 1 }}</td>
-                  <td>
-                    <strong>{{ row.batch?.batchNumber }}</strong>
-                    <div class="purchase-order-sub">
-                      ID: {{ normalizeId(row.batch?._id) }}
-                    </div>
-                    <div>SL: {{ row.batch?.quantity }}</div>
-                    <div>Hạn: {{ formatDate(row.batch?.expiryDate) }}</div>
-                  </td>
-                  <td>
-                    <strong>{{ row.summary?.itemCode }}</strong>
-                    <div>{{ row.summary?.itemName }}</div>
-                    <div>Tồn: {{ row.summary?.availableQuantity ?? row.summary?.quantity }}</div>
-                    <div>ID: {{ normalizeId(row.summary?._id) }}</div>
-                  </td>
-                  <td>
-                    <strong>{{ row.transaction?.type }}</strong>
-                    <div>ID: {{ normalizeId(row.transaction?._id) }}</div>
-                    <div>
-                      {{ row.transaction?.beforeQuantity }} ->
-                      {{ row.transaction?.afterQuantity }}
-                    </div>
-                    <div>SL: {{ row.transaction?.quantity }}</div>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </section>
     </template>
   </div>
 </template>

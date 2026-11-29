@@ -51,7 +51,7 @@ export function createStorefrontSearch({ search, publish, log = console.warn, de
 }
 
 export function cartLineProblem(item) {
-  if (item.requiresReview) return item.choiceError || 'Giá hoặc hạn dùng đã thay đổi. Vui lòng xác nhận lại trong giỏ hàng.';
+  if (item.requiresReview) return item.choiceError || 'Chưa cập nhật được giá và hạn dùng. Vui lòng tải lại giỏ hàng.';
   if (!normalizeId(item.product_id)) return 'Thông tin sản phẩm không hợp lệ. Vui lòng mở giỏ hàng để kiểm tra.';
   if (productPrice(item) === null) return 'Sản phẩm chưa có giá bán.';
   if (availableStock(item) < 1 || item.outOfStock === true) return 'Sản phẩm hiện không còn hàng để bán.';
@@ -62,7 +62,7 @@ export function cartLineProblem(item) {
 
 // One mutation at a time, including its store-owned refresh. No optimistic
 // totals, automatic mutation retry, or local inventory calculation.
-export function createMiniCartController({ cart, userId, publish, log = console.warn }) {
+export function createMiniCartController({ cart, userId, purchaseOptions, publish, log = console.warn }) {
   let busy = false, disposed = false, generation = 0;
   let state = { busy: false, error: '', notice: '', loaded: false };
   function update(next) { state = { ...state, ...next }; if (!disposed) publish(state); }
@@ -72,7 +72,7 @@ export function createMiniCartController({ cart, userId, publish, log = console.
     const live = () => !disposed && owner === userId() && ownerVersion === cart.ownerVersion && run === generation;
     busy = true; update({ busy: true, error: '', notice: '' });
     try {
-      await action(owner);
+      await action(owner, live);
       if (live()) update({ loaded: true, notice: message });
       return live();
     } catch (error) {
@@ -84,11 +84,13 @@ export function createMiniCartController({ cart, userId, publish, log = console.
     } finally { if (run === generation) { busy = false; if (live()) update({ busy: false }); } }
   }
   return {
-    refresh() { return perform(async id => {
+    refresh() { return perform(async (id, live) => {
       await cart.fetchCart(id);
+      if (!live()) return;
       // An explicit read reconciles absolute PUT/DELETE state. An additive POST
       // remains protected until the shopper acknowledges the displayed cart.
       if (cart.mutation?.uncertain && cart.mutation.fresh && cart.mutation.kind !== 'add') cart.acknowledgeMutation();
+      await cart.refreshExpiryChoices?.(id);
     }, ''); },
     quantity(item, value) {
       if (busy || cart.loading || disposed) return Promise.resolve(false);
@@ -96,12 +98,19 @@ export function createMiniCartController({ cart, userId, publish, log = console.
       if (!normalizeId(item.product_id) || productPrice(item) === null || item.outOfStock === true || !Number.isInteger(amount) || amount < 1 || amount > availableStock(item)) {
         update({ error: 'Số lượng phải là số nguyên từ 1 đến tồn kho khả dụng.', notice: '' }); return Promise.resolve(false);
       }
-      if (amount === Number(item.quantity)) return Promise.resolve(true);
+      if (amount === Number(item.quantity) && !item.requiresReview) return Promise.resolve(true);
+      if (item.expiryChoice) return perform(async (id, live) => {
+        const response = await purchaseOptions(normalizeId(item.product_id), amount);
+        if (!live()) return;
+        const quote = response.choices?.find(row => row.lineKey === item.lineKey);
+        if (!quote?.canFulfill || !quote.quoteFingerprint) throw new Error('Lô đã chọn không đủ hàng hoặc không còn khả dụng. Vui lòng kiểm tra lại giỏ hàng.');
+        await cart.updateQuantity(id, normalizeId(item.product_id), amount, { expiryChoice: item.expiryChoice, quoteFingerprint: quote.quoteFingerprint });
+      }, 'Đã cập nhật số lượng.');
       return perform(id => cart.updateQuantity(id, normalizeId(item.product_id), amount), 'Đã cập nhật số lượng.');
     },
     remove(item) {
       if (!normalizeId(item.product_id)) { update({ error: 'Thông tin sản phẩm không hợp lệ.' }); return Promise.resolve(false); }
-      return perform(id => cart.removeFromCart(id, normalizeId(item.product_id)), 'Đã xóa sản phẩm khỏi giỏ hàng.');
+      return perform(id => cart.removeFromCart(id, normalizeId(item.product_id), ...(item.lineKey ? [item.lineKey] : [])), 'Đã xóa sản phẩm khỏi giỏ hàng.');
     },
     invalidate() { ++generation; busy = false; update({ busy: false, error: '', notice: '', loaded: false }); },
     dispose() { disposed = true; ++generation; },

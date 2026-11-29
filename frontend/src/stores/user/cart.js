@@ -98,6 +98,21 @@ export const useCartStore = defineStore("cart", () => {
     await mutate(userId, productId, () => cartService.removeItem(userId, productId, ...(lineKey ? [lineKey] : [])), "remove");
   }
 
+  // The detailed GET already supplies the current server quote for each line.
+  // Save changed quotes once, retaining the selected group and quantity.
+  async function refreshExpiryChoices(userId) {
+    const context = { owner: normalizeId(userId), version: ownerVersion.value };
+    if (!context.owner || !live(context) || mutation.uncertain || mutation.busy || reading) return;
+    const keys = items.value.filter(item => item.expiryChoice && item.requiresReview).map(item => item.lineKey);
+    for (const key of keys) {
+      if (!live(context)) return;
+      const item = items.value.find(row => row.lineKey === key);
+      const quote = item?.expiryQuote;
+      if (!item?.requiresReview || item.choiceError || !quote?.canFulfill || !quote.quoteFingerprint || quote.quantity !== item.quantity) continue;
+      await updateQuantity(userId, item.product_id, item.quantity, { expiryChoice: item.expiryChoice, quoteFingerprint: quote.quoteFingerprint });
+    }
+  }
+
   async function clearCart(userId) {
     await mutate(userId, "", () => cartService.clearCart(userId), "clear");
   }
@@ -116,6 +131,7 @@ export const useCartStore = defineStore("cart", () => {
     fetchCart,
     addToCart,
     updateQuantity,
+    refreshExpiryChoices,
     removeFromCart,
     clearCart,
     ownerVersion,

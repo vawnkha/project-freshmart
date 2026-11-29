@@ -1,4 +1,5 @@
 <script setup>
+import { adminAlert, adminConfirm } from '@/services/admin-dialog.service';
 import { computed, onMounted, reactive, ref, watch } from "vue";
 import { useSchemaForm } from "@/composables/useSchemaForm";
 import { toTypedSchema } from "@vee-validate/zod";
@@ -160,7 +161,7 @@ async function fetchMethods() {
     methods.value = normalizeList(res);
   } catch (error) {
     console.error(error);
-    alert(error?.response?.data?.message || "Không thể tải phương thức vận chuyển");
+    (await adminAlert(error?.response?.data?.message || "Không thể tải phương thức vận chuyển"));
   } finally {
     loading.value = false;
   }
@@ -195,10 +196,10 @@ async function submitForm() {
   try {
     if (modalMode.value === "create") {
       await shippingMethodService.create(buildPayload());
-      alert("Tạo phương thức vận chuyển thành công");
+      (await adminAlert("Tạo phương thức vận chuyển thành công"));
     } else {
       await shippingMethodService.update(currentId.value, buildPayload());
-      alert("Cập nhật phương thức vận chuyển thành công");
+      (await adminAlert("Cập nhật phương thức vận chuyển thành công"));
     }
 
     closeModal();
@@ -206,24 +207,24 @@ async function submitForm() {
   } catch (error) {
     console.error(error);
     setErrors(mapBackendValidationErrors(error));
-    alert(error?.response?.data?.message || "Không thể lưu phương thức vận chuyển");
+    (await adminAlert(error?.response?.data?.message || "Không thể lưu phương thức vận chuyển"));
   } finally {
     saving.value = false;
   }
 }
 
 async function removeMethod(item) {
-  if (!window.confirm("Bạn có chắc muốn xóa phương thức vận chuyển này?\n\nDữ liệu sau khi xóa sẽ không thể khôi phục.")) {
+  if (!(await adminConfirm("Bạn có chắc muốn xóa phương thức vận chuyển này?\n\nDữ liệu sau khi xóa sẽ không thể khôi phục."))) {
     return;
   }
 
   try {
     await shippingMethodService.remove(getId(item));
     await fetchMethods();
-    alert("Đã xóa phương thức vận chuyển");
+    (await adminAlert("Đã xóa phương thức vận chuyển"));
   } catch (error) {
     console.error(error);
-    alert(error?.response?.data?.message || "Không thể xóa phương thức vận chuyển");
+    (await adminAlert(error?.response?.data?.message || "Không thể xóa phương thức vận chuyển"));
   }
 }
 

@@ -1,4 +1,5 @@
 <script setup>
+import { adminAlert, adminConfirm } from '@/services/admin-dialog.service';
 import { computed, onMounted, reactive, ref } from "vue";
 import roleService from "@/services/role.service";
 import { useAuthStore } from "@/stores/user/auth";
@@ -66,7 +67,7 @@ async function fetchData() {
     roles.value = roleList;
     permissions.value = permissionList;
   } catch (error) {
-    alert(error?.response?.data?.message || "Khong the tai du lieu phan quyen");
+    (await adminAlert(error?.response?.data?.message || "Khong the tai du lieu phan quyen"));
   } finally {
     loading.value = false;
   }
@@ -151,12 +152,12 @@ function resolveSaveError(error) {
 
 async function submitRole() {
   if (!form.name.trim()) {
-    alert("Ten role la bat buoc");
+    (await adminAlert("Ten role la bat buoc"));
     return;
   }
 
   if (!isEditing.value && !form.code.trim()) {
-    alert("Ma role la bat buoc");
+    (await adminAlert("Ma role la bat buoc"));
     return;
   }
 
@@ -186,20 +187,20 @@ async function submitRole() {
     await fetchData();
     closeForm();
   } catch (error) {
-    alert(resolveSaveError(error));
+    (await adminAlert(resolveSaveError(error)));
   } finally {
     saving.value = false;
   }
 }
 
 async function removeRole(role) {
-  if (!window.confirm(`Bạn có chắc muốn xóa role "${role.name}"?\n\nDữ liệu sau khi xóa sẽ không thể khôi phục.`)) return;
+  if (!(await adminConfirm(`Bạn có chắc muốn xóa role "${role.name}"?\n\nDữ liệu sau khi xóa sẽ không thể khôi phục.`))) return;
 
   try {
     await roleService.deleteRole(role._id);
     await fetchData();
   } catch (error) {
-    alert(error?.response?.data?.message || "Khong the xoa role");
+    (await adminAlert(error?.response?.data?.message || "Khong the xoa role"));
   }
 }
 

@@ -12,7 +12,6 @@ function subscriptionConfig(env = process.env) {
     maxAttempts: read("SUBSCRIPTION_MAX_ATTEMPTS", env),
     retryMs: read("SUBSCRIPTION_RETRY_MS", env),
     leaseMs: read("SUBSCRIPTION_LEASE_MS", env),
-    priceIncreasePercent: read("SUBSCRIPTION_PRICE_INCREASE_PERCENT", env),
     maxOccurrences: 120,
     // Empty allowlist means all active, published products unless explicitly opted out.
     productIds,

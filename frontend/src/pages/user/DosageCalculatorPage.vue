@@ -1,4 +1,5 @@
 <script setup>
+import StorefrontFeedback from '@/components/user/common/StorefrontFeedback.vue';
 import { productPath } from "@/utils/product-route.util";
 import {computed,onMounted,reactive,ref,watch} from 'vue';
 import {useRoute,useRouter} from 'vue-router';
@@ -100,7 +101,7 @@ onMounted(loadCategories);
           <p class="dosage-help">{{c.result.priceNote}}</p><p class="dosage-help">{{c.result.disclaimer}}</p>
         </div>
         <p v-else class="dosage-placeholder">Kết quả sẽ hiển thị sau khi bạn tính theo sản phẩm và thông số hiện tại. Khi thay đổi đầu vào, cần tính lại.</p>
-        <div v-if="c.purchase.state.error||c.purchase.state.success" :role="c.purchase.state.error?'alert':'status'"><p>{{c.purchase.state.error||c.purchase.state.success}}</p><template v-if="c.purchase.state.uncertain"><button type="button" :disabled="!!c.purchase.state.busy" @click="c.purchase.refresh">Tải lại giỏ để đối soát</button><button v-if="c.purchase.state.fresh" type="button" @click="c.purchase.acknowledge">Đã kiểm tra, tiếp tục</button></template></div>
+        <StorefrontFeedback :message="c.purchase.state.error || c.purchase.state.success" :type="c.purchase.state.error ? 'error' : 'success'" :persistent="!!c.purchase.state.uncertain"><template v-if="c.purchase.state.uncertain"><button type="button" :disabled="!!c.purchase.state.busy" @click="c.purchase.refresh">Tải lại giỏ để đối soát</button><button v-if="c.purchase.state.fresh" type="button" @click="c.purchase.acknowledge">Đã kiểm tra, tiếp tục</button></template></StorefrontFeedback>
       </section>
     </div>
   </div></div>

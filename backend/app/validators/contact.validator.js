@@ -18,7 +18,6 @@ function validateCreateContact(req) {
   if (
     !hasValue(body.name) ||
     !hasValue(body.email) ||
-    !hasValue(body.subject) ||
     !hasValue(body.content)
   ) {
     return bad("Vui long nhap day du thong tin lien he");
@@ -36,7 +35,7 @@ module.exports = {
   createContactSchema: z.object({
     name: nonEmptyString,
     email: emailSchema,
-    subject: nonEmptyString,
+    subject: z.string().trim().optional().default(""),
     content: nonEmptyString,
   }),
   replyContactSchema: z.object({ admin_reply: nonEmptyString }),

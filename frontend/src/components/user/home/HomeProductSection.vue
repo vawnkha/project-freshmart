@@ -1,8 +1,10 @@
 <script setup>
 import { useHomeResource } from '@/composables/useHomeResource';
 import productService from '@/services/product.service';
-import { computed, ref } from 'vue';
-import { sortProducts, productPrice } from '@/utils/storefront.util';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { sortProducts, productComparePrice } from '@/utils/storefront.util';
+import { normalizeId } from '@/utils/id.util';
+import { useBatchPromotionStore } from '@/stores/user/batch-promotions';
 import { catalogStock } from '@/utils/catalog-query.util';
 import { publicSearchProducts } from '@/utils/storefront-shell.util';
 import ProductCard from '@/components/user/product/ProductCard.vue';
@@ -17,10 +19,17 @@ const { data: products, loading, error, load } = useHomeResource(
 );
 // Filter the complete public catalog before limiting the displayed cards.
 const view = ref('new');
-const views = [{ value:'new', label:'Mới cập nhật' }, { value:'stock', label:'Còn hàng' }, { value:'price', label:'Theo giá' }];
+const views = [{ value:'new', label:'Mới cập nhật' }, { value:'stock', label:'Còn hàng' }, { value:'discount', label:'Giảm giá' }];
+const promotions = useBatchPromotionStore();
+let unsubscribe;
+onMounted(() => { unsubscribe = promotions.subscribe(); });
+onBeforeUnmount(() => unsubscribe?.());
+const promotedIds = computed(() => new Set(promotions.offers.map(offer => normalizeId(offer.productId)).filter(Boolean)));
 const visibleProducts = computed(() => {
   const rows = view.value === 'stock' ? products.value.filter(p => catalogStock(p) !== null && catalogStock(p) > 0)
-    : view.value === 'price' ? sortProducts(products.value.filter(p => productPrice(p) !== null), 'price-asc') : products.value;
+    : view.value === 'discount' ? products.value.filter(p => productComparePrice(p) !== null
+      || (promotions.hasRefreshed ? promotedIds.value.has(normalizeId(p._id || p.id)) : Array.isArray(p.batchPromotions) && p.batchPromotions.length > 0))
+    : products.value;
   return rows.slice(0, 4);
 });
 </script>
@@ -35,7 +44,7 @@ const visibleProducts = computed(() => {
         <div v-if="visibleProducts.length" class="home-sage-product-grid">
           <div v-for="(product, index) in visibleProducts" :key="product._id || product.id" class="reveal" :style="{ '--i': index % 4 }"><ProductCard :product="product" /></div>
         </div>
-        <SageEmptyState v-else heading-tag="h3" title="Chưa có sản phẩm trong nhóm này" description="Bạn có thể xem nhóm khác hoặc mở toàn bộ sản phẩm." />
+        <SageEmptyState v-else heading-tag="h3" :title="view === 'discount' ? 'Chưa có sản phẩm giảm giá' : 'Chưa có sản phẩm trong nhóm này'" description="Bạn có thể xem nhóm khác hoặc mở toàn bộ sản phẩm." />
       </SageTabs>
     </div>
   </section>

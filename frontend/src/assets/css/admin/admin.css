@@ -165,7 +165,7 @@ a:hover {
   text-align: center;
 }
 
-.admin-menu__link > span:not(.admin-menu__left) {
+.admin-menu__link > span:not(.admin-menu__left):not(.admin-chat-unread) {
   flex: 1;
   min-width: 0;
 }

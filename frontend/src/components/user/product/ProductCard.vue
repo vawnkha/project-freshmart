@@ -1,4 +1,5 @@
 <script setup>
+import StorefrontFeedback from '@/components/user/common/StorefrontFeedback.vue';
 import { productPath } from "@/utils/product-route.util";
 import { computed, onBeforeUnmount } from "vue";
 import CompareButton from './CompareButton.vue';
@@ -41,7 +42,7 @@ function live(context) { return !disposed && context.owner === auth.userId && co
 async function refreshRecovery(store = recoveryStore.value) {
   if (!store || busy.value) return;
   const context = ownerContext();
-  try { await store.refreshMutation(); } catch { if (live(context)) notify(store.mutation.error, "error"); }
+  try { await store.refreshMutation(); } catch { if (live(context) && !store.mutation.uncertain) notify(store.mutation.error, "error"); }
 }
 const discount = computed(() =>
   productComparePrice(props.product) !== null
@@ -62,7 +63,7 @@ async function addToCart() {
     await cart.addToCart(auth.userId, id.value, 1);
     if (live(context)) notify("Đã thêm sản phẩm vào giỏ hàng.", "success");
   } catch (error) {
-    if (!live(context)) return;
+    if (!live(context) || recoveryStore.value) return;
     notify(
       error.clientMutationUncertain ? "Chưa xác định kết quả thao tác. Hãy kiểm tra giỏ hàng trước khi tiếp tục." : userError(error, "Chưa thể thêm sản phẩm. Vui lòng kiểm tra giỏ hàng hoặc thử lại."),
       "error",
@@ -131,11 +132,10 @@ async function toggleWishlist() {
         ><i class="fa-solid fa-circle" aria-hidden="true"></i>
         {{ stock === null ? "Chưa xác định tồn kho" : stock > 0 ? "Còn hàng" : "Hết hàng" }}</span
       >
-      <div v-if="recoveryStore" class="card-recovery" role="status">
-        <p>{{ recoveryStore.mutation.error }}</p>
+      <StorefrontFeedback :message="recoveryStore?.mutation.error" type="error" :persistent="!!recoveryStore">
         <button type="button" class="btn btn-secondary" :disabled="busy" @click="refreshRecovery()">Tải lại để đối soát</button>
         <button v-if="recoveryStore.mutation.fresh" type="button" class="btn btn-secondary" :disabled="busy" @click="recoveryStore.acknowledgeMutation()">Đã kiểm tra, tiếp tục</button>
-      </div>
+      </StorefrontFeedback>
     </div>
   </article>
 </template>

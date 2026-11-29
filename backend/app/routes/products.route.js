@@ -40,7 +40,7 @@ router.post(
     { name: "thumbnail", maxCount: 1 },
     { name: "images", maxCount: 4 },
   ]),
-  validate({ body: productCreateSchema }),
+  validate({ body: productCreateSchema, cleanupImages: true }),
   products.create,
 );
 router.put(
@@ -51,7 +51,7 @@ router.put(
     { name: "thumbnail", maxCount: 1 },
     { name: "images", maxCount: 4 },
   ]),
-  validate({ params: productIdParamSchema, body: productUpdateSchema }),
+  validate({ params: productIdParamSchema, body: productUpdateSchema, cleanupImages: true }),
   products.update,
 );
 router.delete(

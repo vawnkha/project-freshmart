@@ -7,6 +7,7 @@ import UserFooter from "@/components/user/layout/UserFooter.vue";
 import ComparisonBar from '@/components/user/product/ComparisonBar.vue';
 import { useChatWidgetStore } from "@/stores/chat-widget";
 import { storefrontNotice } from "@/composables/useStorefrontNotice";
+import StorefrontNotice from '@/components/user/common/StorefrontNotice.vue';
 import { useFormAccessibility } from "@/composables/useFormAccessibility";
 import { useStorefrontMotion } from "@/composables/useStorefrontMotion";
 const storefrontRoot = ref(null);
@@ -45,18 +46,7 @@ onBeforeUnmount(() => { ++focusVersion; });
     <main id="main-content" ref="main" tabindex="-1"><router-view /></main>
     <UserFooter />
     <ComparisonBar />
-    <div
-      v-if="storefrontNotice"
-      class="store-notice"
-      :class="storefrontNotice.type"
-      role="status"
-    >
-      <i class="fa-solid fa-circle-info" aria-hidden="true"></i
-      ><span>{{ storefrontNotice.message }}</span
-      ><button aria-label="Đóng thông báo" @click="storefrontNotice = null">
-        ×
-      </button>
-    </div>
+    <StorefrontNotice v-if="storefrontNotice && !storefrontNotice.renderer" :notice="storefrontNotice" />
 
   </div>
 </template>

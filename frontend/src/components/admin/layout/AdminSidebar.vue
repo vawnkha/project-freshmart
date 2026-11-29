@@ -235,7 +235,7 @@ const menus = [
   },
   {
     key: "contacts",
-    label: "Quản lý liên hệ",
+    label: "Liên hệ",
     icon: "fa-solid fa-envelope",
     to: { name: "admin-contacts" },
     names: ["admin-contacts"],

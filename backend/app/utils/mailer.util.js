@@ -94,7 +94,7 @@ async function sendContactReplyEmail({
   const transporter = createTransporter();
 
   const from = `Fresh Mart <${read("MAIL_USER")}>`;
-  const mailSubject = `Phản hồi liên hệ: ${subject}`;
+  const mailSubject = subject?.trim() ? `Phản hồi liên hệ: ${subject.trim()}` : "Phản hồi liên hệ từ FreshMart";
 
   const html = `
     <div style="font-family: Arial, sans-serif; line-height:1.6; color:#333">

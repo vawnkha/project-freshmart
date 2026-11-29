@@ -1,4 +1,5 @@
 <script setup>
+import { adminAlert } from '@/services/admin-dialog.service';
 import { onMounted, reactive, ref } from "vue";
 import { useSchemaForm } from "@/composables/useSchemaForm";
 import { toTypedSchema } from "@vee-validate/zod";
@@ -120,7 +121,7 @@ async function submitForm() {
   } catch (error) {
     console.error("Lỗi thêm sản phẩm:", error);
     setErrors(mapBackendValidationErrors(error));
-    alert(error?.response?.data?.message || "Thêm sản phẩm thất bại");
+    (await adminAlert(error?.response?.data?.message || "Thêm sản phẩm thất bại"));
   } finally {
     loading.value = false;
   }

@@ -1,4 +1,5 @@
 <script setup>
+import StorefrontFeedback from '@/components/user/common/StorefrontFeedback.vue';
 import { userError, userFieldErrors, userMessage } from "@/utils/user-error.util";
 import { subscriptionLoginReturn } from "@/utils/subscription.util";
 import { articleLoginReturn } from "@/utils/article-comment.util";
@@ -105,7 +106,7 @@ async function handleLogin() {
         ><PasswordField
           id="login-password"
           v-model="loginForm.password" :disabled="loading"
-          
+
           autocomplete="current-password" aria-required="true"
           :class="{ 'is-invalid': errors.password }"
           :aria-invalid="!!errors.password"
@@ -119,12 +120,8 @@ async function handleLogin() {
           {{ errors.password }}
         </div>
       </div>
-      <div v-if="successMessage" class="alert alert-success" role="status">
-        {{ successMessage }}
-      </div>
-      <div v-if="errorMessage" class="alert alert-danger" role="alert">
-        {{ errorMessage }}
-      </div>
+
+
       <button
         type="submit"
         class="btn btn-primary btn-block"
@@ -137,6 +134,7 @@ async function handleLogin() {
         <router-link to="/forgot-password">Quên mật khẩu?</router-link
         ><router-link to="/register">Tạo tài khoản mới</router-link>
       </div>
+      <StorefrontFeedback :message="errorMessage || successMessage" :type="errorMessage ? 'error' : 'success'" />
     </form></AuthPanel
   >
 </template>

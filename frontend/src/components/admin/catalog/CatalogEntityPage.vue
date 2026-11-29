@@ -1,4 +1,5 @@
 <script setup>
+import { adminAlert, adminConfirm } from '@/services/admin-dialog.service';
 import { computed, onMounted, reactive, ref, watch } from "vue";
 import { useSchemaForm } from "@/composables/useSchemaForm";
 import { toTypedSchema } from "@vee-validate/zod";
@@ -336,34 +337,34 @@ async function submitForm() {
   try {
     if (modalMode.value === "create") {
       await props.service.create(buildPayload());
-      alert(`Tạo ${props.entityLabel} thành công`);
+      (await adminAlert(`Tạo ${props.entityLabel} thành công`));
     } else {
       await props.service.update(currentId.value, buildPayload());
-      alert(`Cập nhật ${props.entityLabel} thành công`);
+      (await adminAlert(`Cập nhật ${props.entityLabel} thành công`));
     }
     closeModal();
     await fetchItems();
   } catch (error) {
     console.error(error);
     setErrors(mapBackendValidationErrors(error));
-    alert(error?.response?.data?.message || `Không thể lưu ${props.entityLabel}`);
+    (await adminAlert(error?.response?.data?.message || `Không thể lưu ${props.entityLabel}`));
   } finally {
     saving.value = false;
   }
 }
 
 async function removeItem(item) {
-  if (!window.confirm(`Bạn có chắc muốn xóa ${props.entityLabel} này?\n\nDữ liệu sau khi xóa sẽ không thể khôi phục.`)) {
+  if (!(await adminConfirm(`Bạn có chắc muốn xóa ${props.entityLabel} này?\n\nDữ liệu sau khi xóa sẽ không thể khôi phục.`))) {
     return;
   }
 
   try {
     await props.service.remove(getId(item));
     await fetchItems();
-    alert(`Đã xóa ${props.entityLabel}`);
+    (await adminAlert(`Đã xóa ${props.entityLabel}`));
   } catch (error) {
     if (!error?.response || error.response.status >= 500) console.error(error);
-    alert(error?.response?.data?.message || `Không thể xóa ${props.entityLabel}`);
+    (await adminAlert(error?.response?.data?.message || `Không thể xóa ${props.entityLabel}`));
   }
 }
 

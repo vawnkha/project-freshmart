@@ -1,4 +1,5 @@
 <script setup>
+import { adminAlert, adminConfirm } from '@/services/admin-dialog.service';
 import { computed, onMounted, reactive, ref, watch } from "vue";
 import { useSchemaForm } from "@/composables/useSchemaForm";
 import { toTypedSchema } from "@vee-validate/zod";
@@ -32,19 +33,15 @@ const modalMode = ref("create");
 const currentId = ref("");
 const currentPage = ref(1);
 const pageSize = ref(12);
-const desktopInput = ref(null);
-const mobileInput = ref(null);
-const desktopFile = ref(null);
-const mobileFile = ref(null);
-const desktopPreview = ref("");
-const mobilePreview = ref("");
+const imageInput = ref(null);
+const imageFile = ref(null);
+const imagePreview = ref("");
 
 const form = reactive({
   title: "",
   subtitle: "",
   description: "",
   imageUrl: "",
-  mobileImageUrl: "",
   link: "",
   buttonText: "",
   position: "home_hero",
@@ -61,9 +58,7 @@ const bannerSchema = toTypedSchema(
       subtitle: optionalString,
       description: optionalString,
       image: imageFileSchema,
-      mobileImage: imageFileSchema,
       imageUrl: optionalString,
-      mobileImageUrl: optionalString,
       link: optionalString,
       buttonText: optionalString,
       position: z.enum(["home_hero", "home_middle", "home_bottom"], {
@@ -75,11 +70,11 @@ const bannerSchema = toTypedSchema(
       status: statusSchema,
     })
     .superRefine((value, ctx) => {
-      if (!desktopFile.value && !String(value.imageUrl || "").trim()) {
+      if (!imageFile.value && !String(value.imageUrl || "").trim()) {
         ctx.addIssue({
           code: "custom",
           path: ["image"],
-          message: "Vui long chon anh desktop banner",
+          message: "Vui lòng chọn ảnh banner",
         });
       }
 
@@ -107,8 +102,7 @@ const {
   validationSchema: bannerSchema,
   values: () => ({
     ...form,
-    image: desktopFile.value,
-    mobileImage: mobileFile.value,
+    image: imageFile.value,
   }),
 });
 
@@ -203,12 +197,9 @@ function setPreview(file) {
 }
 
 function resetFileInputs() {
-  desktopFile.value = null;
-  mobileFile.value = null;
-  desktopPreview.value = "";
-  mobilePreview.value = "";
-  if (desktopInput.value) desktopInput.value.value = "";
-  if (mobileInput.value) mobileInput.value.value = "";
+  imageFile.value = null;
+  imagePreview.value = "";
+  if (imageInput.value) imageInput.value.value = "";
 }
 
 function resetForm() {
@@ -217,7 +208,6 @@ function resetForm() {
     subtitle: "",
     description: "",
     imageUrl: "",
-    mobileImageUrl: "",
     link: "",
     buttonText: "",
     position: "home_hero",
@@ -236,7 +226,6 @@ function fillForm(item) {
     subtitle: item.subtitle || "",
     description: item.description || "",
     imageUrl: item.imageUrl || "",
-    mobileImageUrl: item.mobileImageUrl || "",
     link: item.link || "",
     buttonText: item.buttonText || "",
     position: item.position || "home_hero",
@@ -246,8 +235,7 @@ function fillForm(item) {
     status: item.status || "active",
   });
   resetFileInputs();
-  desktopPreview.value = form.imageUrl;
-  mobilePreview.value = form.mobileImageUrl;
+  imagePreview.value = form.imageUrl;
 }
 
 function buildPayload() {
@@ -256,7 +244,9 @@ function buildPayload() {
     subtitle: form.subtitle.trim(),
     description: form.description.trim(),
     imageUrl: form.imageUrl.trim(),
-    mobileImageUrl: form.mobileImageUrl.trim(),
+    // Clear the legacy alternate image when this banner is saved. The backend
+    // cleans its file only after commit and only if no other record uses it.
+    mobileImageUrl: "",
     link: form.link.trim(),
     buttonText: form.buttonText.trim(),
     position: form.position,
@@ -285,67 +275,44 @@ function buildPayload() {
 async function validateForm() {
   setValues({
     ...form,
-    image: desktopFile.value,
-    mobileImage: mobileFile.value,
+    image: imageFile.value,
   });
   const result = await validateVee();
   return result.valid;
 }
 
-function handleImageChange(type, event) {
+function handleImageChange(event) {
   const file = event.target.files?.[0] || null;
   if (!file) return;
 
   const message = validateImageFile(file);
   if (message) {
-    setErrors({ [type === "desktop" ? "image" : "mobileImage"]: message });
+    setErrors({ image: message });
     event.target.value = "";
     return;
   }
 
-  if (type === "desktop") {
-    desktopFile.value = file;
-    desktopPreview.value = setPreview(file);
-    setErrors({ image: "" });
-  } else {
-    mobileFile.value = file;
-    mobilePreview.value = setPreview(file);
-    setErrors({ mobileImage: "" });
-  }
+  imageFile.value = file;
+  imagePreview.value = setPreview(file);
+  setErrors({ image: "" });
 }
 
-function clearDesktopImage() {
-  desktopFile.value = null;
-  desktopPreview.value = form.imageUrl;
-  if (desktopInput.value) desktopInput.value.value = "";
+function clearSelectedImage() {
+  imageFile.value = null;
+  imagePreview.value = form.imageUrl;
+  if (imageInput.value) imageInput.value.value = "";
 }
 
-function clearMobileImage() {
-  mobileFile.value = null;
-  form.mobileImageUrl = "";
-  mobilePreview.value = "";
-  if (mobileInput.value) mobileInput.value.value = "";
-}
-
-async function uploadSelectedImages() {
+async function uploadSelectedImage() {
   uploading.value = true;
   try {
-    if (desktopFile.value) {
-      const result = await uploadService.uploadBannerImage(desktopFile.value);
+    if (imageFile.value) {
+      const result = await uploadService.uploadBannerImage(imageFile.value);
       if (!result?.success || !result?.url) {
-        throw new Error("Upload ảnh desktop thất bại");
+        throw new Error("Upload ảnh banner thất bại");
       }
       form.imageUrl = result.url;
-      desktopPreview.value = result.url;
-    }
-
-    if (mobileFile.value) {
-      const result = await uploadService.uploadBannerImage(mobileFile.value);
-      if (!result?.success || !result?.url) {
-        throw new Error("Upload ảnh mobile thất bại");
-      }
-      form.mobileImageUrl = result.url;
-      mobilePreview.value = result.url;
+      imagePreview.value = result.url;
     }
   } finally {
     uploading.value = false;
@@ -359,7 +326,7 @@ async function fetchBanners() {
     banners.value = normalizeList(res);
   } catch (error) {
     console.error(error);
-    alert(error?.response?.data?.message || "Không thể tải banner");
+    (await adminAlert(error?.response?.data?.message || "Không thể tải banner"));
   } finally {
     loading.value = false;
   }
@@ -392,14 +359,14 @@ async function submitForm() {
 
   saving.value = true;
   try {
-    await uploadSelectedImages();
+    await uploadSelectedImage();
 
     if (modalMode.value === "create") {
       await bannerService.create(buildPayload());
-      alert("Tạo banner thành công");
+      (await adminAlert("Tạo banner thành công"));
     } else {
       await bannerService.update(currentId.value, buildPayload());
-      alert("Cập nhật banner thành công");
+      (await adminAlert("Cập nhật banner thành công"));
     }
 
     closeModal();
@@ -407,22 +374,22 @@ async function submitForm() {
   } catch (error) {
     console.error(error);
     setErrors(mapBackendValidationErrors(error));
-    alert(error?.response?.data?.message || error.message || "Không thể lưu banner");
+    (await adminAlert(error?.response?.data?.message || error.message || "Không thể lưu banner"));
   } finally {
     saving.value = false;
   }
 }
 
 async function removeBanner(item) {
-  if (!window.confirm("Bạn có chắc muốn xóa banner này?\n\nDữ liệu sau khi xóa sẽ không thể khôi phục.")) return;
+  if (!(await adminConfirm("Bạn có chắc muốn xóa banner này?\n\nDữ liệu sau khi xóa sẽ không thể khôi phục."))) return;
 
   try {
     await bannerService.remove(getId(item));
     await fetchBanners();
-    alert("Đã xóa banner");
+    (await adminAlert("Đã xóa banner"));
   } catch (error) {
     console.error(error);
-    alert(error?.response?.data?.message || "Không thể xóa banner");
+    (await adminAlert(error?.response?.data?.message || "Không thể xóa banner"));
   }
 }
 
@@ -441,7 +408,7 @@ async function toggleBannerStatus(item) {
     );
   } catch (error) {
     console.error(error);
-    alert(error?.response?.data?.message || "Không thể cập nhật trạng thái banner");
+    (await adminAlert(error?.response?.data?.message || "Không thể cập nhật trạng thái banner"));
   } finally {
     const nextIds = new Set(togglingIds.value);
     nextIds.delete(id);
@@ -659,58 +626,27 @@ onMounted(fetchBanners);
             </div>
 
             <div class="admin-form__row">
-              <label class="admin-form__label">Ảnh desktop *</label>
+              <label class="admin-form__label">Ảnh banner *</label>
               <input
-                ref="desktopInput"
+                ref="imageInput"
                 class="admin-form__control"
                 type="file"
                 accept="image/jpeg,image/png,image/webp,image/gif"
                 :class="{ 'is-invalid': errors.image }"
-                @change="handleImageChange('desktop', $event)"
+                @change="handleImageChange"
               />
               <div v-if="errors.image" class="admin-form__error">{{ errors.image }}</div>
-              <div v-if="desktopPreview" class="banner-upload-preview">
-                <img :src="desktopPreview" alt="Desktop banner preview" />
+              <div v-if="imagePreview" class="banner-upload-preview">
+                <img :src="imagePreview" alt="Xem trước ảnh banner" />
                 <button
                   type="button"
                   class="admin-btn admin-btn--secondary"
-                  @click="clearDesktopImage"
+                  @click="clearSelectedImage"
                 >
                   Xóa ảnh đã chọn
                 </button>
               </div>
-              <div v-else class="banner-upload-empty">Chưa chọn ảnh desktop</div>
-            </div>
-
-            <div class="admin-form__row">
-              <label class="admin-form__label">Ảnh mobile</label>
-              <input
-                ref="mobileInput"
-                class="admin-form__control"
-                type="file"
-                accept="image/jpeg,image/png,image/webp,image/gif"
-                :class="{ 'is-invalid': errors.mobileImage }"
-                @change="handleImageChange('mobile', $event)"
-              />
-              <div v-if="errors.mobileImage" class="admin-form__error">
-                {{ errors.mobileImage }}
-              </div>
-              <div
-                v-if="mobilePreview"
-                class="banner-upload-preview banner-upload-preview--mobile"
-              >
-                <img :src="mobilePreview" alt="Mobile banner preview" />
-                <button
-                  type="button"
-                  class="admin-btn admin-btn--secondary"
-                  @click="clearMobileImage"
-                >
-                  Xóa ảnh mobile
-                </button>
-              </div>
-              <div v-else class="banner-upload-empty">
-                Có thể bỏ trống nếu dùng chung ảnh desktop
-              </div>
+              <div v-else class="banner-upload-empty">Chưa chọn ảnh banner</div>
             </div>
 
             <div class="admin-form__row">
@@ -854,14 +790,6 @@ onMounted(fetchBanners);
   border: 1px solid #e5e7eb;
   border-radius: 6px;
   background: #f8fafc;
-}
-
-.banner-upload-preview--mobile {
-  max-width: 180px;
-}
-
-.banner-upload-preview--mobile img {
-  height: 140px;
 }
 
 .banner-upload-empty {

@@ -1,4 +1,5 @@
 <script setup>
+import StorefrontFeedback from '@/components/user/common/StorefrontFeedback.vue';
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, useId, watch } from 'vue';
 import { captureAuthRequestContext, useAuthStore } from '@/stores/user/auth';
 import subscriptions from '@/services/subscriptions.service';
@@ -18,7 +19,7 @@ const props = defineProps({ initial: Object, productId: String, quantity: { type
 const emit = defineEmits(['saved']);
 const auth = useAuthStore();
 const form = reactive({ items: [], frequency: 'every_14_days', startDate: '', endMode: 'count', endDate: '', maxOccurrences: 6,
-  addressId: '', shippingMethodId: '', paymentMethod: 'cod', notes: '', discountCode: '', maximumTotal: '', consent: false });
+  addressId: '', shippingMethodId: '', paymentMethod: 'cod', notes: '', discountCode: '', consent: false });
 const addresses = ref([]), shipping = ref([]), catalog = ref([]), preview = ref(null), policy = ref(null);
 const error = ref(''), loading = ref(true), busy = ref(false);
 const invalidOwner = ref(false);
@@ -59,7 +60,7 @@ async function load() {
     if (props.initial) {
       const sub = props.initial;
       Object.assign(form, { frequency: sub.frequency, startDate: sub.startDate, endMode: sub.endDate ? 'date' : 'count', endDate: sub.endDate || '', maxOccurrences: sub.maxOccurrences || 6,
-        addressId: sub.addressId, shippingMethodId: sub.shippingMethodId, paymentMethod: sub.paymentMethod, notes: sub.notes, discountCode: sub.discountCode, maximumTotal: sub.maximumTotal,
+        addressId: sub.addressId, shippingMethodId: sub.shippingMethodId, paymentMethod: sub.paymentMethod, notes: sub.notes, discountCode: sub.discountCode,
         items: sub.items.map(item => ({ ...item.productSnapshot, productId: item.productId, quantity: item.quantity, ...(item.expiryChoice ? { expiryChoice: item.expiryChoice } : {}) })) });
     } else {
       form.addressId = addresses.value.find(row => row.is_default || row.isDefault)?._id || addresses.value[0]?._id || '';
@@ -202,21 +203,13 @@ async function showPreview({ applyingVoucher = false } = {}) {
   const context = captureAuthRequestContext();
   const feedback = applyingVoucher ? voucherApplyError : error;
   error.value = ''; voucherApplyError.value = ''; preview.value = null; form.consent = false;
-  // The first estimate supplies a suggested cap. The second signed quote binds
-  // the actual, visible cap. Backend remains the only schedule/pricing source.
-  const missingCap = !Number(form.maximumTotal);
-  const payload = subscriptionPayload(form); if (missingCap) payload.maximumTotal = 1000000000;
-  const problem = subscriptionFormProblem({ ...form, maximumTotal: payload.maximumTotal });
+  const payload = subscriptionPayload(form);
+  const problem = subscriptionFormProblem(form);
   if (problem) { feedback.value = problem; return; }
   busy.value = true;
   try {
-    let result = await subscriptions.preview(payload, !!props.initial, props.initial?._id);
+    const result = await subscriptions.preview(payload, !!props.initial, props.initial?._id);
     if (disposed || !context?.isCurrent()) return;
-    if (missingCap) {
-      form.maximumTotal = result.estimatedTotal;
-      await Promise.resolve();
-      result = await subscriptions.preview(subscriptionPayload(form), !!props.initial, props.initial?._id);
-    }
     if (!disposed && context?.isCurrent()) preview.value = result;
   } catch (cause) { if (!disposed && context?.isCurrent()) feedback.value = userError(cause, 'Không thể xem lịch và giá.'); }
   finally { if (!disposed) busy.value = false; }
@@ -245,7 +238,7 @@ onBeforeUnmount(() => { disposed = true; version++; clearTimeout(searchTimer); }
   <p v-if="loading" role="status">Đang tải thông tin đăng ký…</p>
   <div v-else-if="!policy?.enabled" class="subscription-note"><p>Cửa hàng chưa mở đăng ký giao hàng định kỳ.</p><SageButton variant="secondary" @click="load">Tải lại</SageButton></div>
   <form v-else class="subscription-form" @submit.prevent="submit">
-    <p v-if="error" role="alert" class="subscription-error">{{ error }}</p>
+
     <fieldset :disabled="busy||invalidOwner"><legend>Sản phẩm mỗi kỳ</legend>
       <div class="subscription-picker">
         <SageInput
@@ -298,7 +291,6 @@ onBeforeUnmount(() => { disposed = true; version++; clearTimeout(searchTimer); }
     </fieldset>
     <fieldset :disabled="busy||invalidOwner"><legend>Thanh toán từng kỳ</legend><div class="subscription-grid">
       <SageSelect v-model="form.paymentMethod" label="Thanh toán từng kỳ" :options="[{value:'cod',label:'COD — thanh toán khi nhận hàng'},{value:'paypal',label:'PayPal — tự thanh toán từng kỳ'}]" />
-      <SageInput v-model="form.maximumTotal" label="Giới hạn tổng tiền mỗi kỳ (đ)" type="number" min="1" max="1000000000" step="1" hint="Bao gồm phí vận chuyển. Để trống khi xem lịch lần đầu để nhận giá gợi ý." />
     </div></fieldset>
     <section class="subscription-voucher" :aria-labelledby="voucherId + '-title'">
       <div class="subscription-voucher-heading">
@@ -324,15 +316,16 @@ onBeforeUnmount(() => { disposed = true; version++; clearTimeout(searchTimer); }
         :offers="voucherPicker.offers" :error="voucherPicker.error" :applied-code="voucherApplied ? voucherCode.toUpperCase() : undefined"
         @close="closeVoucherPicker" @retry="openVoucherPicker" @select="selectVoucher" />
     </section>
-    <div class="subscription-policy"><p>{{ policy.pricePolicy }}</p><p>Hệ thống yêu cầu xác nhận lại nếu tổng vượt giới hạn bạn nhập hoặc tăng quá {{ policy.priceIncreasePercent }}% so với giá đã xác nhận. Tạo đơn trước ngày mong muốn {{ policy.leadDays }} ngày.</p><p>{{ policy.deliveryPolicy }}<span v-if="chosenShipping?.estimatedDays"> Vận chuyển dự kiến: {{ chosenShipping.estimatedDays }} ngày.</span></p><p>Đăng ký không giữ kho. Tạm dừng/tiếp tục giữ lịch gốc và bỏ qua kỳ đã trôi qua. Hủy đăng ký không tự hủy đơn đã tạo.</p><p v-if="form.paymentMethod==='paypal'">Mỗi kỳ cần bạn chủ động phê duyệt PayPal. Không tự động thu tiền; không dùng lại giao dịch cũ.</p></div>
+    <div class="subscription-policy"><p>{{ policy.pricePolicy }}</p><p>Mỗi kỳ áp dụng giá bán và ưu đãi hiện tại khi tạo đơn. Tạo đơn trước ngày mong muốn {{ policy.leadDays }} ngày.</p><p>{{ policy.deliveryPolicy }}<span v-if="chosenShipping?.estimatedDays"> Vận chuyển dự kiến: {{ chosenShipping.estimatedDays }} ngày.</span></p><p>Đăng ký không giữ kho. Tạm dừng/tiếp tục giữ lịch gốc và bỏ qua kỳ đã trôi qua. Hủy đăng ký không tự hủy đơn đã tạo.</p><p v-if="form.paymentMethod==='paypal'">Mỗi kỳ cần bạn chủ động phê duyệt PayPal. Không tự động thu tiền; không dùng lại giao dịch cũ.</p></div>
     <SageButton variant="secondary" :loading="busy" :disabled="invalidOwner" @click="showPreview()">Xem lịch và giá dự kiến</SageButton>
     <section v-if="preview" class="subscription-preview" aria-label="Lịch giao dự kiến"><h2>Lịch giao dự kiến · {{ initial ? preview.futureOccurrences : preview.totalOccurrences }} kỳ{{ initial ? ' chưa xử lý' : '' }}</h2><p v-if="initial && preview.lockedOccurrenceCount">{{ preview.lockedOccurrenceCount }} kỳ đã bắt đầu xử lý được giữ nguyên. Các kỳ đã trôi qua không được tự tạo đơn bù.</p>
       <p><strong>{{ money(preview.estimatedTotal) }}/kỳ</strong> · Phí vận chuyển {{ money(preview.shippingFee) }} · Giảm giá {{ money(preview.discountAmount) }}</p><p>Tổng tham khảo {{ money(preview.estimatedAllOccurrences) }}; đây chưa phải khoản thanh toán đã xác nhận.</p>
       <ol class="subscription-schedule"><li v-for="row in preview.schedule" :key="row.occurrenceNumber"><strong>Kỳ {{ row.occurrenceNumber }}</strong><span>Mong muốn nhận: {{ date(row.wishDate) }}</span><span>Xử lý từ: {{ date(row.processAt) }}</span><span>{{ form.items.reduce((sum,item)=>sum+Number(item.quantity),0) }} sản phẩm · {{ money(preview.estimatedTotal) }} dự kiến</span></li></ol>
       <ExpirySelectionSummary v-for="item in preview.items || []" :key="item.productId" :choice="item.expiryChoice" :quote="item.expiryQuote" />
-      <label class="subscription-consent"><input v-model="form.consent" type="checkbox" required /> <span>Tôi đồng ý tự động tạo đơn COD theo lịch và giới hạn trên, hoặc tự thanh toán PayPal từng kỳ; tôi đã hiểu chính sách giá, tạm dừng và hủy.</span></label>
+      <label class="subscription-consent"><input v-model="form.consent" type="checkbox" required /> <span>Tôi đồng ý tự động tạo đơn COD theo lịch với giá bán và ưu đãi tại thời điểm tạo đơn, hoặc tự thanh toán PayPal từng kỳ; tôi đã hiểu chính sách giá, tạm dừng và hủy.</span></label>
       <SageButton type="submit" :disabled="!form.consent" :loading="busy">{{ initial ? 'Lưu thay đổi cho các kỳ chưa xử lý' : 'Xác nhận đăng ký định kỳ' }}</SageButton>
     </section>
-    <p v-if="error" role="alert" class="subscription-error">{{ error }}</p>
+
+  <StorefrontFeedback :message="error" type="error" />
   </form>
 </template>

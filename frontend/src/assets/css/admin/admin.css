@@ -331,6 +331,11 @@ a:hover {
   padding: 20px 18px;
 }
 
+/* AdminLayout owns page spacing; legacy page roots must not add it twice. */
+main.admin-page > .admin-page {
+  padding: 0;
+}
+
 .admin-page-title {
   margin-bottom: 14px;
   color: var(--admin-title);
@@ -400,10 +405,7 @@ a:hover {
   box-shadow: 0 3px 10px rgba(34, 58, 87, 0.04);
 }
 
-.dashboard-stat-row,
-.admin-stat-row--orders,
-.admin-stat-row--products,
-.admin-stat-row--categories {
+.dashboard-stat-row {
   overflow: hidden;
   border-radius: 10px;
   box-shadow: 0 3px 10px rgba(34, 58, 87, 0.04);
@@ -411,10 +413,12 @@ a:hover {
 
 .admin-stat-row {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(var(--admin-stat-columns, 4), minmax(0, 1fr));
   margin-bottom: 18px;
   border: 1px solid var(--admin-border);
+  border-radius: 0;
   background: #fff;
+  overflow: hidden;
 }
 
 .admin-stat-card {
@@ -489,6 +493,12 @@ a:hover {
 .admin-table {
   width: 100%;
   border-collapse: collapse;
+}
+
+.admin-date,
+.admin-nowrap {
+  white-space: nowrap;
+  overflow-wrap: normal;
 }
 
 .admin-table th,
@@ -736,6 +746,34 @@ a:hover {
   display: flex;
   gap: 12px;
   margin-bottom: 16px;
+}
+
+.admin-toolbar.inventory-filter-toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(180px, 1fr);
+}
+
+.inventory-filter-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+
+.inventory-filter-chip__clear {
+  flex-shrink: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  width: 28px;
+  height: 28px;
+  font-size: 20px;
+  cursor: pointer;
+}
+
+@media (max-width: 767px) {
+  .admin-toolbar.inventory-filter-toolbar { grid-template-columns: minmax(0, 1fr); }
 }
 
 .admin-toolbar__input,
@@ -1760,13 +1798,6 @@ a:hover {
   font-weight: 500;
 }
 
-.contact-stat-row {
-  grid-template-columns: repeat(3, 1fr);
-  border-radius: 10px;
-  overflow: hidden;
-  box-shadow: 0 3px 10px rgba(34, 58, 87, 0.04);
-}
-
 .admin-panel__body {
   padding: 14px;
   min-height: 0;
@@ -2155,7 +2186,6 @@ a:hover {
 }
 
 @media (max-width: 992px) {
-  .contact-stat-row,
   .contact-toolbar,
   .contact-layout {
     grid-template-columns: 1fr;
@@ -2622,3 +2652,4 @@ a:hover {
 .admin-modal--compact .admin-modal__title {
   margin: 0;
 }
+

@@ -1,4 +1,14 @@
 <script setup>
+import AdminEmptyState from '@/components/admin/common/AdminEmptyState.vue';
+import AdminPageHeading from '@/components/admin/common/AdminPageHeading.vue';
+import AdminPanel from '@/components/admin/common/AdminPanel.vue';
+import AdminPanelBody from '@/components/admin/common/AdminPanelBody.vue';
+import AdminPanelHeader from '@/components/admin/common/AdminPanelHeader.vue';
+import AdminStatRow from '@/components/admin/common/AdminStatRow.vue';
+import AdminTable from '@/components/admin/common/AdminTable.vue';
+import AdminTableRegion from '@/components/admin/common/AdminTableRegion.vue';
+import AdminToolbar from '@/components/admin/common/AdminToolbar.vue';
+
 import { adminAlert } from '@/services/admin-dialog.service';
 import { normalizeId } from "@/utils/id.util";
 import { computed, onMounted, reactive, ref, watch } from "vue";
@@ -6,6 +16,9 @@ import { useRoute } from "vue-router";
 import inventoryTransactionService from "@/services/inventory-transaction.service";
 import inventoryItemService from "@/services/inventory-item.service";
 import AdminPagination from "@/components/admin/common/AdminPagination.vue";
+import InventoryProductIdentity from '@/components/admin/inventory/InventoryProductIdentity.vue';
+import InventorySearchFilter from '@/components/admin/inventory/InventorySearchFilter.vue';
+import { inventoryProductIdentity, inventoryProductLabel } from '@/utils/inventory-display.util';
 
 const route = useRoute();
 const transactions = ref([]);
@@ -29,8 +42,8 @@ const filteredTransactions = computed(() => {
     const matchKeyword =
       !q ||
       [
-        item.itemCode,
-        item.itemName,
+        inventoryProductIdentity(item, inventoryItems.value).code,
+        inventoryProductIdentity(item, inventoryItems.value).name,
         item.createdByName,
         item.note,
         referenceText,
@@ -108,7 +121,7 @@ function formatReference(reference) {
 }
 
 function itemOptionLabel(item) {
-  return [item.itemCode, item.itemName].filter(Boolean).join(" - ") || "Chưa có tên hàng";
+  return inventoryProductLabel(item);
 }
 
 function selectedInventoryItemLabel() {
@@ -178,91 +191,53 @@ onMounted(() => {
 
 <template>
   <div class="admin-page">
-    <div class="admin-page-title admin-page-title--stack">
-      <h1>Giao dịch kho</h1>
-      <p>Theo dõi nhập kho, xuất kho và hoàn kho của inventory.</p>
-    </div>
+    <AdminPageHeading stacked title="Giao dịch kho" description="Theo dõi nhập kho, xuất kho và hoàn kho của inventory." />
 
-    <div class="admin-stat-row admin-stat-row--orders">
-      <div class="admin-stat-card">
-        <div class="admin-stat-card__label">Tổng giao dịch</div>
-        <div class="admin-stat-card__value">{{ filteredTransactions.length }}</div>
-      </div>
-      <div class="admin-stat-card">
-        <div class="admin-stat-card__label">Nhập kho</div>
-        <div class="admin-stat-card__value">{{ importQuantity }}</div>
-      </div>
-      <div class="admin-stat-card">
-        <div class="admin-stat-card__label">Xuất kho</div>
-        <div class="admin-stat-card__value">{{ exportQuantity }}</div>
-      </div>
-      <div class="admin-stat-card">
-        <div class="admin-stat-card__label">Hoàn kho</div>
-        <div class="admin-stat-card__value">{{ cancelQuantity }}</div>
-      </div>
-    </div>
+    <AdminStatRow class="admin-stat-row--orders" :items="[
+        { label: 'Tổng giao dịch', value: filteredTransactions.length },
+        { label: 'Nhập kho', value: importQuantity },
+        { label: 'Xuất kho', value: exportQuantity },
+        { label: 'Hoàn kho', value: cancelQuantity },
+      ]" />
 
-    <section class="admin-panel">
-      <div class="admin-panel__header admin-panel__header--flex">
-        <div>
-          <div class="admin-panel__header-title">Lịch sử giao dịch</div>
-        </div>
-        <button class="admin-btn admin-btn--secondary" @click="fetchTransactions">
+    <AdminPanel>
+      <AdminPanelHeader flex title="Lịch sử giao dịch">
+        <template #actions>
+          <button class="admin-btn admin-btn--secondary" @click="fetchTransactions">
           Làm mới
         </button>
-      </div>
+        </template>
+      </AdminPanelHeader>
 
-      <div class="admin-panel__body">
-        <div class="row admin-toolbar">
-          <div class="col-md-5">
-            <input
-              v-model="filters.keyword"
-              type="text"
-              class="admin-toolbar__input"
-              placeholder="Tìm mã hàng, tên hàng, người thực hiện, ghi chú"
-            />
-          </div>
-          <div class="col-md-3">
-            <select v-model="filters.type" class="admin-toolbar__select">
+      <AdminPanelBody>
+        <AdminToolbar class="inventory-filter-toolbar">
+          <InventorySearchFilter v-model:keyword="filters.keyword" v-model:inventory-item-id="filters.inventoryItemId" :items="inventoryItems" :loading="itemLoading" placeholder="Tìm tên/mã sản phẩm, người thực hiện, ghi chú hoặc chọn sản phẩm" />
+          <div>
+            <select v-model="filters.type" class="admin-toolbar__select" aria-label="Loại giao dịch kho">
               <option value="">Tất cả loại</option>
               <option value="import">Nhập kho</option>
               <option value="export">Xuất kho</option>
               <option value="cancel">Hoàn kho</option>
             </select>
           </div>
-          <div class="col-md-4">
-            <select
-              v-model="filters.inventoryItemId"
-              class="admin-toolbar__select"
-              :disabled="itemLoading"
-            >
-              <option value="">Tất cả hàng kho</option>
-              <option
-                v-for="item in inventoryItems"
-                :key="getId(item)"
-                :value="getId(item)"
-              >
-                {{ itemOptionLabel(item) }}
-              </option>
-            </select>
-          </div>
-        </div>
+        </AdminToolbar>
 
         <div v-if="filters.inventoryItemId" class="inventory-filter-chip">
-          Đang lọc hàng kho: <strong>{{ selectedInventoryItemLabel() }}</strong>
+          <span>Đang lọc sản phẩm: <strong>{{ selectedInventoryItemLabel() }}</strong></span>
+          <button type="button" class="inventory-filter-chip__clear" aria-label="Bỏ lọc sản phẩm" @click="filters.inventoryItemId = ''">×</button>
         </div>
 
-        <div v-if="loading" class="admin-empty-state">Đang tải giao dịch kho...</div>
-        <div v-else-if="!filteredTransactions.length" class="admin-empty-state">
+        <AdminEmptyState v-if="loading">Đang tải giao dịch kho...</AdminEmptyState>
+        <AdminEmptyState v-else-if="!filteredTransactions.length">
           Chưa có giao dịch phù hợp
-        </div>
+        </AdminEmptyState>
 
-        <div v-else class="table-responsive">
-          <table class="admin-table admin-table--orders">
+        <AdminTableRegion v-else>
+          <AdminTable class="admin-table--orders">
             <thead>
               <tr>
                 <th>Loại</th>
-                <th>Hàng kho</th>
+                <th>Sản phẩm</th>
                 <th>Số lượng</th>
                 <th>Tồn trước/sau</th>
                 <th>Người thực hiện</th>
@@ -279,8 +254,7 @@ onMounted(() => {
                   </span>
                 </td>
                 <td>
-                  <strong>{{ item.itemCode || "---" }}</strong>
-                  <div class="inventory-sub">{{ item.itemName || "---" }}</div>
+                  <InventoryProductIdentity :record="item" :inventory-items="inventoryItems" />
                 </td>
                 <td>{{ item.quantity || 0 }}</td>
                 <td>{{ item.beforeQuantity || 0 }} -> {{ item.afterQuantity || 0 }}</td>
@@ -292,16 +266,16 @@ onMounted(() => {
                 <td>{{ formatDate(item.createdAt) }}</td>
               </tr>
             </tbody>
-          </table>
+          </AdminTable>
 
           <AdminPagination
             v-model="currentPage"
             :total-items="filteredTransactions.length"
             :page-size="pageSize"
           />
-        </div>
-      </div>
-    </section>
+        </AdminTableRegion>
+      </AdminPanelBody>
+    </AdminPanel>
   </div>
 </template>
 

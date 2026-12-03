@@ -269,17 +269,15 @@ class DashboardService {
         returns: 0,
         ...row,
       };
+      const cogs = r.missingCosts ? null : r.cogs;
       return {
         ...r,
-        cogs: r.missingCosts ? null : r.cogs,
-        profit: r.missingCosts ? null : r.revenue - r.cogs,
+        cogs,
+        totalExpenses: cogs,
+        profit: cogs === null ? null : r.revenue - cogs,
         averageOrderValue: r.completedOrders
           ? r.grossSales / r.completedOrders
           : 0,
-        totalExpenses: null,
-        cashPaid: null,
-        receivables: null,
-        payables: null,
       };
     };
     const current = normalize(result?.current[0]),
@@ -687,7 +685,6 @@ class DashboardService {
         ...row,
         value: row.invalidAmounts ? null : row.value,
       })),
-      paid: null,
     };
   }
 
@@ -839,7 +836,6 @@ class DashboardService {
     return {
       active: subs?.active || 0,
       created: subs?.created || 0,
-      preorder: null,
       today: 0,
       next7days: 0,
       preparing: 0,
@@ -1020,13 +1016,13 @@ class DashboardService {
       errors,
       ...sections,
       limitations: [
-        "Tổng chi phí, tiền chi nhà cung cấp, chi phí vận hành và công nợ chưa có sổ ghi nhận để thống kê.",
-        "Lợi nhuận tạm tính = doanh thu ghi nhận − giá vốn phân bổ lô; chưa trừ chi phí vận hành và giao hàng thực tế.",
+        "Tổng chi phí trên dashboard là giá vốn hàng đã bán trong kỳ, theo snapshot phân bổ lô và đã trừ phần đảo ghi nhận. Không cộng giá trị phiếu nhập kho vào chỉ số này.",
+        "Lãi gộp tạm tính = doanh thu ghi nhận − tổng chi phí (giá vốn); chưa phải lợi nhuận ròng.",
         "Chỉ ghi nhận doanh thu theo mốc hoàn thành trong timeline; hủy/hoàn sau hoàn thành đảo doanh thu và giá vốn tại mốc hủy hoặc hoàn tiền. Đơn thiếu mốc thời gian bị loại và cảnh báo.",
         "Tiền thu/hoàn dùng paid_at/refunded_at và amount VND. Không suy ra thu COD từ trạng thái giao hàng; tiền thu chưa gồm phí PayPal hay đối soát ngân hàng.",
         "Intent PayPal đang đối soát chưa có payment không được cộng vào tiền thu; cảnh báo riêng, vì chưa có màn hình quản lý intent độc lập.",
         "Top danh mục là tiền hàng trước giảm giá và phí vận chuyển của đơn hiện còn hoàn thành; chưa phân bổ voucher theo danh mục.",
-        "Chưa có nghiệp vụ đơn đặt trước độc lập. Ngày mong muốn của kỳ giao là mốc lập lịch, chưa có giờ hẹn hoặc bằng chứng giao trễ; cảnh báo quá hạn chỉ so ngày mong muốn với trạng thái hiện tại.",
+        "Ngày mong muốn của kỳ giao là mốc lập lịch, chưa có giờ hẹn hoặc bằng chứng giao trễ; cảnh báo quá hạn chỉ so ngày mong muốn với trạng thái hiện tại.",
       ],
     };
   }

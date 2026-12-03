@@ -316,15 +316,6 @@ class RbacService {
     };
   }
 
-  async getAuthContextForUserId(userId) {
-    const objectId = toObjectId(userId);
-    if (!objectId) return null;
-
-    const user = await this.Users.findOne({ _id: objectId });
-    if (!user) return null;
-
-    return this.getAuthContextForUser(user);
-  }
 
   validateRolePayload(payload = {}, options = {}) {
     const role = {};

@@ -116,7 +116,7 @@ watch(() => route.params.id, () => { quantity.value = 1; touched.value = false; 
                 <SageButton variant="secondary" class="pdp-save sage-icon-button" :aria-label="purchase.isSaved(product) ? 'Bỏ yêu thích sản phẩm' : 'Lưu sản phẩm yêu thích'"
                   :aria-pressed="purchase.isSaved(product)" :disabled="purchase.locked()" @click="purchase.toggle(product)"><i class="fa-regular fa-heart" aria-hidden="true"></i></SageButton>
               </div>
-              <SubscriptionPurchaseLink :product-id="detailId(product._id || product.id)" :quantity="Number(quantity)" :expiry-choice="expiryState.choice" />
+              <SubscriptionPurchaseLink :product-id="detailId(product._id || product.id)" :quantity="Number(quantity)" />
               <p class="pdp-cart-note">Giỏ hàng không giữ chỗ tồn kho. Số lượng được kiểm tra lại khi thao tác.</p>
             </div>
             <StorefrontFeedback :message="purchase.state.error || purchase.state.success" :type="purchase.state.error ? 'error' : 'success'" :persistent="!!purchase.state.uncertain">

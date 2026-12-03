@@ -1,4 +1,7 @@
 const { ObjectId } = require("mongodb");
+const { authenticationUserId } = require('../utils/activation.util');
+const { userReferences } = require('../utils/user-reference.util');
+const { decryptOutboxPayload } = require('../utils/outbox-crypto.util');
 const ApiError = require("../api-error");
 const InventoryStockService = require("./inventory-stock.service");
 const { protectAdminAccount } = require("./admin-protection.service");
@@ -195,7 +198,11 @@ const POLICIES = {
   users: [
     reference("chat_conversations", ["customerId", "assignedAdminId", "audit.actorId"], "hội thoại hỗ trợ cần lưu lịch sử"),
     reference("chat_messages", ["senderId"], "tin nhắn hỗ trợ cần lưu lịch sử"),
-    reference("subscriptions", ["userId"], "đăng ký giao hàng định kỳ liên quan"),
+    reference("subscription_runs", ["userId", "audit.actorId"], "lịch sử kỳ giao hàng"),
+    reference("shrimp_diagnoses", ["userId", "user_id"], "lịch sử chẩn đoán AI"),
+    reference("rbac_admin_audit", ["actorId"], "lịch sử thao tác quản trị"),
+    reference("subscriptions", ["userId", "audit.actorId"], "đăng ký giao hàng định kỳ liên quan"),
+    reference("inventory_batches", ["history.actorId"], "lịch sử điều chỉnh lô hàng"),
     reference("promotion_proposals", ["createdBy", "approvedBy", "rejectedBy", "updatedBy", "history.actorId"], "lịch sử đề xuất giảm giá"),
     reference("orders", ["user_id", "userId"], "đơn hàng liên quan"),
     reference("payments", ["user_id", "userId"], "thanh toán liên quan"),
@@ -208,13 +215,6 @@ const POLICIES = {
       "user_discounts",
       ["userId", "user_id"],
       "lịch sử sử dụng mã giảm giá",
-    ),
-    reference("addresses", ["user_id", "userId"], "địa chỉ liên quan"),
-    reference("carts", ["user_id", "userId"], "giỏ hàng liên quan"),
-    reference(
-      "wishlists",
-      ["user_id", "userId"],
-      "danh sách yêu thích liên quan",
     ),
     reference("reviews", ["user_id", "userId"], "đánh giá liên quan"),
     reference("article_comments", ["user_id"], "bình luận bài viết liên quan"),
@@ -232,18 +232,13 @@ const POLICIES = {
     ),
     reference(
       "notifications",
-      ["userId", "user_id", "recipientId"],
+      ["userId", "user_id", "recipientId", "data.userId", "data.actorId"],
       "thông báo liên quan",
     ),
     reference(
       "contacts",
       ["user_id", "userId", "handledBy"],
       "liên hệ liên quan",
-    ),
-    reference(
-      "outbox_events",
-      ["userId", "user_id", "aggregateId"],
-      "tác vụ đang lưu trong outbox",
     ),
   ],
   roles: [
@@ -287,6 +282,14 @@ function idFilter(fields, id) {
 }
 const escapeRegex = (value) =>
   String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+// Owned working data can be removed; operational history in POLICIES.users stays.
+const USER_PERSONAL_DATA = [
+  reference('addresses', ['user_id','userId'], 'địa chỉ cá nhân'),
+  reference('carts', ['user_id','userId'], 'giỏ hàng'),
+  reference('wishlists', ['user_id','userId'], 'danh sách yêu thích'),
+  reference('chat_reads', ['userId'], 'dấu đã đọc hội thoại'),
+];
 
 class ResourceDeletionService {
   constructor(client) {
@@ -440,11 +443,17 @@ class ResourceDeletionService {
   }
 
   async assertReferences(collection, document, session) {
+    if (collection === 'users') {
+      const report = await this.inspectUserReferences(document, { session });
+      if (report.blockers.length) throw this.conflict(collection, report.blockers.map(row => row.reason).join('; '));
+      return;
+    }
     const id = document._id;
     for (const rule of POLICIES[collection]) {
+      const filter = idFilter(rule.fields, id);
       const found = await this.db
         .collection(rule.collection)
-        .findOne(idFilter(rule.fields, id), {
+        .findOne(filter, {
           session,
           projection: { _id: 1 },
         });
@@ -488,11 +497,8 @@ class ResourceDeletionService {
         }
       }
     }
-    if (["users", "contacts"].includes(collection)) {
-      const prefix =
-        collection === "users"
-          ? `^(?:activation:${id}$|password-reset:${id}:)`
-          : `^(?:contact-notification:${id}$|contact-reply:${id}:)`;
+    if (collection === "contacts") {
+      const prefix = `^(?:contact-notification:${id}$|contact-reply:${id}:)`;
       if (
         await this.db
           .collection("outbox_events")
@@ -529,6 +535,66 @@ class ResourceDeletionService {
         throw this.conflict(collection, "số dư tồn kho cần được đối chiếu");
     }
     await this.assertCmsLinks(collection, document, session);
+  }
+
+  async inspectUserReferences(document, { session } = {}) {
+    const id = document._id, blockers = [], personal = [], technicalOutbox = [];
+    for (const rule of POLICIES.users) {
+      const count = await this.db.collection(rule.collection).countDocuments(idFilter(rule.fields, id), { session });
+      if (count) blockers.push({ collection: rule.collection, count, reason: rule.message });
+    }
+    for (const rule of USER_PERSONAL_DATA) {
+      const count = await this.db.collection(rule.collection).countDocuments(idFilter(rule.fields, id), { session });
+      personal.push({ collection: rule.collection, count });
+    }
+    const addresses = await this.db.collection('addresses').find(idFilter(['user_id','userId'], id), { session, projection: { _id: 1 } }).toArray();
+    for (const rule of POLICIES.addresses) {
+      if (!addresses.length) break;
+      const count = await this.db.collection(rule.collection).countDocuments({ $or: addresses.map(row => idFilter(rule.fields, row._id)) }, { session });
+      if (count) blockers.push({ collection: rule.collection, count, reason: 'nghiệp vụ tham chiếu địa chỉ giao hàng' });
+    }
+    // Legacy payloads are encrypted and have no indexed owner metadata. Inspect
+    // them read-only too; a first-match check would miss later business jobs.
+    for await (const event of this.db.collection('outbox_events').find({}, { session })) {
+      const authId = authenticationUserId(event);
+      const direct = userReferences(event).some(value => String(value) === String(id)) || String(event.aggregateId) === String(id);
+      if (authId && authId !== String(id) && !direct) continue;
+      let payload, linked = direct || authId === String(id);
+      if (event.payload && !authId) {
+        try { payload = decryptOutboxPayload(event.payload); }
+        catch (_) { blockers.push({ collection: 'outbox_events', count: 1, reason: 'outbox mã hóa chưa xác minh được chủ sở hữu' }); continue; }
+        linked ||= userReferences(payload).some(value => String(value) === String(id));
+        if (payload?.notificationId && ObjectId.isValid(payload.notificationId)) {
+          const notice = await this.db.collection('notifications').findOne({ _id: new ObjectId(payload.notificationId) }, { session });
+          linked ||= userReferences(notice).some(value => String(value) === String(id));
+        }
+      }
+      linked ||= new RegExp(`(?:^|:)${id}(?::|$)`, 'i').test(event.idempotencyKey || '');
+      if (!linked) continue;
+      if (authId === String(id) && ['pending','processed'].includes(event.status) && !Object.hasOwn(event,'lockedAt')) {
+        technicalOutbox.push({ _id: event._id, type: event.type, status: event.status });
+      } else blockers.push({ collection: 'outbox_events', count: 1, reason: authId === String(id) ? 'email xác thực đang xử lý hoặc còn khóa/tác vụ chưa rõ' : 'outbox nghiệp vụ cần bảo toàn' });
+    }
+    const grouped = new Map();
+    for (const row of blockers) { const key = row.collection + ':' + row.reason; const previous = grouped.get(key); if (previous) previous.count += row.count; else grouped.set(key, { ...row }); }
+    return { canDelete: !blockers.length, blockers: [...grouped.values()], personal, technicalOutbox,
+      retainedAdminSubjects: await this.db.collection('rbac_admin_audit').countDocuments(idFilter(['targetId'],id), { session }) };
+  }
+
+  async prepareUserDeletion(document, session) {
+    await this.db.collection('users').updateOne({ _id: document._id }, { $inc: { referenceVersion: 1 } }, { session });
+    const report = await this.inspectUserReferences(document, { session });
+    if (report.blockers.length) throw this.conflict('users', report.blockers.map(row => row.reason).join('; '));
+    if (report.technicalOutbox.length) {
+      const now = new Date();
+      const result = await this.db.collection('outbox_events').updateMany({ _id: { $in: report.technicalOutbox.map(row => row._id) }, status: { $in: ['pending','processed'] }, lockedAt: { $exists: false } }, {
+        $set: { status: 'processed', subjectDeletedAt: now, retirementReason: 'account_deleted', updatedAt: now },
+        $unset: { payload: '', lastError: '' },
+      }, { session });
+      if (result.matchedCount !== report.technicalOutbox.length) throw this.conflict('users', 'tác vụ xác thực vừa thay đổi');
+    }
+    for (const rule of USER_PERSONAL_DATA) await this.db.collection(rule.collection).deleteMany(idFilter(rule.fields, document._id), { session });
+    await this.db.collection('chat_rate_limits').deleteMany({ _id: new RegExp(`^message:${document._id}:`) }, { session });
   }
 
   async assertCmsLinks(collection, document, session) {
@@ -604,7 +670,8 @@ class ResourceDeletionService {
           .findOne({ _id: objectId(document.inventoryItemId) }, { session });
         if (parent) await this.stockService.acquireItem(parent._id, session);
       }
-      await this.assertReferences(collection, document, session);
+      if (collection === 'users') await this.prepareUserDeletion(document, session);
+      if (collection !== 'users') await this.assertReferences(collection, document, session);
       if (collection === "inventory_items")
         await this.db
           .collection("inventory_summaries")

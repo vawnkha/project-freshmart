@@ -1,4 +1,11 @@
 <script setup>
+import AdminEmptyState from '@/components/admin/common/AdminEmptyState.vue';
+import AdminPageHeading from '@/components/admin/common/AdminPageHeading.vue';
+import AdminPanel from '@/components/admin/common/AdminPanel.vue';
+import AdminPanelBody from '@/components/admin/common/AdminPanelBody.vue';
+import AdminPanelHeader from '@/components/admin/common/AdminPanelHeader.vue';
+import AdminStatRow from '@/components/admin/common/AdminStatRow.vue';
+
 import { adminAlert, adminConfirm } from '@/services/admin-dialog.service';
 import { computed, onMounted, reactive, ref } from "vue";
 import roleService from "@/services/role.service";
@@ -215,43 +222,19 @@ onMounted(fetchData);
 
 <template>
   <div class="admin-page">
-    <div class="admin-page-title admin-page-title--stack">
-      <h1>Quản lý phân quyền</h1>
-      
-    </div>
+    <AdminPageHeading stacked title="Quản lý phân quyền" />
 
-    <div class="admin-stat-row admin-stat-row--roles">
-      <div class="admin-stat-card">
-        <div class="admin-stat-card__label">Tổng role</div>
-        <div class="admin-stat-card__value">{{ totalRoles }}</div>
-      </div>
+    <AdminStatRow class="admin-stat-row--roles" :items="[
+        { label: 'Tổng role', value: totalRoles },
+        { label: 'Đang hoạt động', value: activeRoles },
+        { label: 'Role tùy chỉnh', value: customRoles },
+        { label: 'Quyền', value: totalPermissions },
+      ]" />
 
-      <div class="admin-stat-card">
-        <div class="admin-stat-card__label">Đang hoạt động</div>
-        <div class="admin-stat-card__value">{{ activeRoles }}</div>
-      </div>
-
-      <div class="admin-stat-card">
-        <div class="admin-stat-card__label">Role tùy chỉnh</div>
-        <div class="admin-stat-card__value">{{ customRoles }}</div>
-      </div>
-
-      <div class="admin-stat-card">
-        <div class="admin-stat-card__label">Quyền</div>
-        <div class="admin-stat-card__value">{{ totalPermissions }}</div>
-      </div>
-    </div>
-
-    <section class="admin-panel admin-panel--roles">
-      <div class="admin-panel__header admin-panel__header--flex">
-        <div>
-          <div class="admin-panel__header-title">Danh sách role</div>
-          <div class="admin-panel__header-subtitle">
-            Mỗi role được gán một tập quyền riêng và có thể gán cho nhiều người dùng.
-          </div>
-        </div>
-
-        <div class="admin-role-actions">
+    <AdminPanel class="admin-panel--roles">
+      <AdminPanelHeader flex title="Danh sách role" subtitle=" Mỗi role được gán một tập quyền riêng và có thể gán cho nhiều người dùng. ">
+        <template #actions>
+          <div class="admin-role-actions">
           <button class="admin-btn admin-btn--secondary" @click="fetchData">
             Làm mới
           </button>
@@ -259,12 +242,13 @@ onMounted(fetchData);
             Thêm role
           </button>
         </div>
-      </div>
+        </template>
+      </AdminPanelHeader>
 
-      <div class="admin-panel__body">
-        <div v-if="loading" class="admin-empty-state">
+      <AdminPanelBody>
+        <AdminEmptyState v-if="loading">
           Đang tải dữ liệu phân quyền...
-        </div>
+        </AdminEmptyState>
 
         <div v-else class="admin-role-grid">
           <article v-for="role in roles" :key="role._id" class="admin-role-card">
@@ -326,8 +310,8 @@ onMounted(fetchData);
             </div>
           </article>
         </div>
-      </div>
-    </section>
+      </AdminPanelBody>
+    </AdminPanel>
 
     <div v-if="showForm" class="admin-modal-mask" @click.self="closeForm">
       <div class="admin-modal admin-modal--role">

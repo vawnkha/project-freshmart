@@ -1,5 +1,6 @@
 <script setup>
 import "@/assets/css/admin/admin.css";
+import "@/assets/css/admin/admin-button-alignment.css";
 
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { useRoute } from "vue-router";
@@ -13,7 +14,8 @@ import { hasAllPermissions } from "@/utils/permission.util";
 
 const route = useRoute();
 const isLoginPage = computed(() => route.name === "admin-login");
-const expiryPages = ["admin-notifications", "admin-live-chat", "admin-dashboard", "admin-inventory-expiry", "admin-inventory-expiry-detail", "admin-promotion-proposals", "admin-subscriptions", "admin-subscription-detail", "admin-orders", "admin-order-detail"];
+const alignButtons = computed(() => !isLoginPage.value && !String(route.name || '').startsWith('admin-purchase-order'));
+const expiryPages = ["admin-users", "admin-inventory-transactions", "admin-products", "admin-inventory-batches", "admin-inventory-summaries", "admin-notifications", "admin-live-chat", "admin-dashboard", "admin-inventory-expiry", "admin-inventory-expiry-detail", "admin-promotion-proposals", "admin-subscriptions", "admin-subscription-detail", "admin-orders", "admin-order-detail"];
 const isExpiryPage = computed(() => expiryPages.includes(route.name));
 const mobileNavigation = ref(false);
 async function toggleExpiryNavigation() {
@@ -45,7 +47,7 @@ onBeforeUnmount(() => notificationStore.resetSession());
 </script>
 
 <template>
-  <div class="admin-layout">
+  <div class="admin-layout" :class="{ 'admin-button-alignment-enabled': alignButtons }">
     <AdminFeedbackDialog />
     <template v-if="isLoginPage">
       <router-view />
@@ -56,7 +58,7 @@ onBeforeUnmount(() => notificationStore.resetSession());
         <AdminSidebar />
         <button v-if="isExpiryPage && mobileNavigation" class="expiry-navigation-backdrop" aria-label="Đóng điều hướng" @click="mobileNavigation=false"></button>
         <div class="admin-content">
-          <button v-if="isExpiryPage" class="expiry-navigation-toggle admin-btn admin-btn--secondary" :aria-expanded="mobileNavigation" @click="toggleExpiryNavigation">{{ mobileNavigation ? 'Đóng điều hướng' : 'Mở điều hướng quản trị' }}</button>
+          
           <AdminTopbar />
           <AdminToastContainer />
           <main class="admin-page">

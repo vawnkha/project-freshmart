@@ -1,4 +1,14 @@
 <script setup>
+import AdminEmptyState from '@/components/admin/common/AdminEmptyState.vue';
+import AdminPageHeading from '@/components/admin/common/AdminPageHeading.vue';
+import AdminPanel from '@/components/admin/common/AdminPanel.vue';
+import AdminPanelBody from '@/components/admin/common/AdminPanelBody.vue';
+import AdminPanelHeader from '@/components/admin/common/AdminPanelHeader.vue';
+import AdminStatRow from '@/components/admin/common/AdminStatRow.vue';
+import AdminTable from '@/components/admin/common/AdminTable.vue';
+import AdminTableRegion from '@/components/admin/common/AdminTableRegion.vue';
+import AdminToolbar from '@/components/admin/common/AdminToolbar.vue';
+
 import { adminAlert, adminConfirm } from '@/services/admin-dialog.service';
 import { normalizeId } from "@/utils/id.util";
 import { computed, onMounted, reactive, ref, watch } from "vue";
@@ -472,50 +482,30 @@ onMounted(() => {
 </script>
 
 <template>
-  <RouterLink to="/admin/discounts/proposals" class="admin-btn admin-btn--secondary mb-3">Đề xuất giảm giá theo lô</RouterLink>
+  
   <div class="admin-page">
-    <div class="admin-page-title admin-page-title--stack">
-      <h1>Mã giảm giá</h1>
-      <p>Quản lý mã giảm giá theo đơn hàng, sản phẩm, danh mục và lô hàng.</p>
-    </div>
+    <AdminPageHeading stacked title="Mã giảm giá" description="Quản lý mã giảm giá theo đơn hàng, sản phẩm, danh mục và lô hàng." />
 
-    <div class="admin-stat-row admin-stat-row--orders">
-      <div class="admin-stat-card">
-        <div class="admin-stat-card__label">Tổng mã</div>
-        <div class="admin-stat-card__value">{{ discounts.length }}</div>
-      </div>
-      <div class="admin-stat-card">
-        <div class="admin-stat-card__label">Đang lọc</div>
-        <div class="admin-stat-card__value">{{ filteredDiscounts.length }}</div>
-      </div>
-      <div class="admin-stat-card">
-        <div class="admin-stat-card__label">Đang hoạt động</div>
-        <div class="admin-stat-card__value">{{ activeCount }}</div>
-      </div>
-      <div class="admin-stat-card">
-        <div class="admin-stat-card__label">Ngừng hoạt động</div>
-        <div class="admin-stat-card__value">{{ inactiveCount }}</div>
-      </div>
-    </div>
+    <AdminStatRow class="admin-stat-row--orders" :items="[
+        { label: 'Tổng mã', value: discounts.length },
+        { label: 'Đang lọc', value: filteredDiscounts.length },
+        { label: 'Đang hoạt động', value: activeCount },
+        { label: 'Ngừng hoạt động', value: inactiveCount },
+      ]" />
 
     <p v-if="batchNotice" role="status">{{ batchNotice }}</p>
-    <section class="admin-panel">
-      <div class="admin-panel__header admin-panel__header--flex">
-        <div>
-          <div class="admin-panel__header-title">Danh sách mã giảm giá</div>
-          <div class="admin-panel__header-subtitle">
-            Dữ liệu lấy từ /api/discounts, filter và phân trang xử lý ở frontend.
-          </div>
-        </div>
-
-        <button class="admin-btn admin-btn--primary" @click="openCreateModal">
+    <AdminPanel>
+      <AdminPanelHeader flex title="Danh sách mã giảm giá">
+        <template #actions>
+          <button class="admin-btn admin-btn--primary" @click="openCreateModal">
           <i class="fa-solid fa-plus me-1"></i>
           Thêm mã giảm giá
         </button>
-      </div>
+        </template>
+      </AdminPanelHeader>
 
-      <div class="admin-panel__body">
-        <div class="row admin-toolbar">
+      <AdminPanelBody>
+        <AdminToolbar class="row">
           <div class="col-md-5">
             <input
               v-model="keyword"
@@ -540,15 +530,15 @@ onMounted(() => {
               <option value="inactive">Ngừng hoạt động</option>
             </select>
           </div>
-        </div>
+        </AdminToolbar>
 
-        <div v-if="loading" class="admin-empty-state">Đang tải mã giảm giá...</div>
-        <div v-else-if="!filteredDiscounts.length" class="admin-empty-state">
+        <AdminEmptyState v-if="loading">Đang tải mã giảm giá...</AdminEmptyState>
+        <AdminEmptyState v-else-if="!filteredDiscounts.length">
           Không có mã giảm giá phù hợp
-        </div>
+        </AdminEmptyState>
 
-        <div v-else class="table-responsive">
-          <table class="admin-table admin-table--orders">
+        <AdminTableRegion v-else>
+          <AdminTable class="admin-table--orders">
             <thead>
               <tr>
                 <th>Mã</th>
@@ -602,16 +592,16 @@ onMounted(() => {
                 </td>
               </tr>
             </tbody>
-          </table>
+          </AdminTable>
 
           <AdminPagination
             v-model="currentPage"
             :total-items="filteredDiscounts.length"
             :page-size="pageSize"
           />
-        </div>
-      </div>
-    </section>
+        </AdminTableRegion>
+      </AdminPanelBody>
+    </AdminPanel>
 
     <BatchDiscountEditModal :discount="batchDiscount" @close="batchDiscount = null" @saved="batchSaved" />
     <DiscountEditorDialog :open="showModal" :title="modalMode === 'create' ? 'Thêm mã giảm giá' : 'Sửa mã giảm giá'"

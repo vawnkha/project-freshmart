@@ -1,4 +1,9 @@
 <script setup>
+import AdminPageHeading from '@/components/admin/common/AdminPageHeading.vue';
+import AdminPanel from '@/components/admin/common/AdminPanel.vue';
+import AdminPanelBody from '@/components/admin/common/AdminPanelBody.vue';
+import AdminPanelHeader from '@/components/admin/common/AdminPanelHeader.vue';
+
 import { reactive, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import categoryService from "@/services/category.service";
@@ -47,11 +52,11 @@ async function submitForm() {
 
 <template>
   <div>
-    <div class="admin-page-title">Tạo Danh Mục</div>
+    <AdminPageHeading>Tạo Danh Mục</AdminPageHeading>
 
-    <section class="admin-panel">
-      <div class="admin-panel__header">Thêm Danh Mục Mới</div>
-      <div class="admin-panel__body">
+    <AdminPanel>
+      <AdminPanelHeader>Thêm Danh Mục Mới</AdminPanelHeader>
+      <AdminPanelBody>
         <form class="admin-form" @submit.prevent="submitForm">
           <div v-if="validationError" class="admin-form__error">{{ validationError }}</div>
           <div class="admin-form__row">
@@ -93,7 +98,7 @@ async function submitForm() {
             </button>
           </div>
         </form>
-      </div>
-    </section>
+      </AdminPanelBody>
+    </AdminPanel>
   </div>
 </template>

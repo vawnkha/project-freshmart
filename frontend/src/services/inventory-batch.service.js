@@ -15,6 +15,10 @@ class InventoryBatchService {
     return res.data;
   }
 
+  async getExportRows() {
+    return (await this.api.get('/export')).data;
+  }
+
   async lock(id) {
     const res = await this.api.patch(`/${id}/lock`);
     return res.data;

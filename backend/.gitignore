@@ -17,15 +17,10 @@ report.*.*.*.*.json
 # Private user uploads and diagnosis history images (back up separately)
 /private/
 
-# Keep public assets and database maintenance scripts in Git
 
-# Local tests and development scripts
 /test/
 /tests/
 /test-support/
-/scripts/*
-!/scripts/demo-subscription-stock.cjs
-!/scripts/demo-subscription-stock-guide.txt
 
 # Generated QA reports and temporary output
 /playwright-report/
@@ -35,10 +30,3 @@ report.*.*.*.*.json
 
 # Uploaded media is backed up separately, not committed
 /public/uploads/
-
-# Configuration templates are safe to version
-.env.example
-
-
-# Diagnosis regression is part of the deployable source.
-/test/

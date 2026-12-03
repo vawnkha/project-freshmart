@@ -1,25 +1,25 @@
 <script setup>
+import AdminEmptyState from '@/components/admin/common/AdminEmptyState.vue';
+import AdminPageHeading from '@/components/admin/common/AdminPageHeading.vue';
+import AdminPanel from '@/components/admin/common/AdminPanel.vue';
+import AdminPanelBody from '@/components/admin/common/AdminPanelBody.vue';
+import AdminPanelHeader from '@/components/admin/common/AdminPanelHeader.vue';
+import AdminTable from '@/components/admin/common/AdminTable.vue';
+import AdminTableRegion from '@/components/admin/common/AdminTableRegion.vue';
+import PurchaseOrderPrint from '@/components/admin/inventory/PurchaseOrderPrint.vue';
+
 import { adminAlert, adminConfirm } from '@/services/admin-dialog.service';
 import { normalizeId } from "@/utils/id.util";
 import { computed, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import purchaseOrderService from "@/services/purchase-order.service";
-import supplierService from "@/services/supplier.service";
-import { useAuthStore } from "@/stores/user/auth";
-import { loadWhenAllowed } from "@/utils/authorized-load.util";
-const authStore = useAuthStore();
 
 const route = useRoute();
 const router = useRouter();
 const purchaseOrder = ref(null);
-const suppliers = ref([]);
+const supplier = ref(null);
 const loading = ref(false);
 const actionLoading = ref(false);
-
-const supplier = computed(() => {
-  const id = normalizeId(purchaseOrder.value?.supplierId);
-  return suppliers.value.find((item) => getId(item) === id) || null;
-});
 
 const purchaseItems = computed(() => {
   const items = purchaseOrder.value?.items || [];
@@ -35,14 +35,6 @@ const firstInventoryItemId = computed(() => {
 const canShowInventoryShortcuts = computed(
   () => purchaseOrder.value?.status === "imported",
 );
-
-function normalizeList(res) {
-  return Array.isArray(res?.data) ? res.data : Array.isArray(res) ? res : [];
-}
-
-function getId(item) {
-  return item?._id || item?.id || "";
-}
 
 function formatPrice(value) {
   return Number(value || 0).toLocaleString("vi-VN") + " VND";
@@ -77,19 +69,19 @@ function statusClass(status) {
 async function fetchData() {
   loading.value = true;
   try {
-    const [orderRes, supplierRes] = await Promise.all([
-      purchaseOrderService.getById(route.params.id),
-      loadWhenAllowed(authStore, ["supplier:manage"], () => supplierService.getAll()),
-    ]);
-
+    const orderRes = await purchaseOrderService.getById(route.params.id);
     purchaseOrder.value = orderRes;
-    suppliers.value = normalizeList(supplierRes);
+    supplier.value = orderRes.supplier || null;
   } catch (error) {
     console.error(error);
     (await adminAlert(error?.response?.data?.message || "Không thể tải chi tiết phiếu nhập"));
   } finally {
     loading.value = false;
   }
+}
+
+function printPurchaseOrder() {
+  if (purchaseOrder.value && !loading.value && !actionLoading.value) window.print();
 }
 
 async function confirmImport() {
@@ -129,24 +121,16 @@ onMounted(fetchData);
 
 <template>
   <div class="admin-page">
-    <div class="admin-page-title admin-page-title--stack">
-      <h1>Chi tiết phiếu nhập</h1>
-    </div>
+    <AdminPageHeading stacked title="Chi tiết phiếu nhập" />
 
-    <div v-if="loading" class="admin-empty-state">Đang tải phiếu nhập...</div>
+    <AdminEmptyState v-if="loading">Đang tải phiếu nhập...</AdminEmptyState>
 
     <template v-else-if="purchaseOrder">
-      <section class="admin-panel">
-        <div class="admin-panel__header admin-panel__header--flex">
-          <div>
-            <div class="admin-panel__header-title">
-              {{ purchaseOrder.purchaseCode || purchaseOrder._id }}
-            </div>
-            <div class="admin-panel__header-subtitle">
-              Tạo ngày {{ formatDate(purchaseOrder.createdAt) }}
-            </div>
-          </div>
+      <AdminPanel>
+        <AdminPanelHeader flex :title="(purchaseOrder.purchaseCode || purchaseOrder._id)" :subtitle="' Tạo ngày ' + (formatDate(purchaseOrder.createdAt))">
+        <template #actions>
           <div class="purchase-order-detail-actions">
+            <button type="button" class="admin-btn admin-btn--secondary" :disabled="actionLoading" @click="printPurchaseOrder">In phiếu nhập</button>
             <button v-if="purchaseOrder.status === 'draft'" class="admin-btn admin-btn--primary" :disabled="actionLoading"
               @click="router.push({ name: 'admin-purchase-order-edit', params: { id: route.params.id } })">Sửa bản nháp</button>
             <button
@@ -193,10 +177,15 @@ onMounted(fetchData);
               Xem giao dịch kho
             </button>
           </div>
-        </div>
+        </template>
+      </AdminPanelHeader>
 
-        <div class="admin-panel__body">
+        <AdminPanelBody>
           <div class="purchase-order-detail-grid">
+            <div class="purchase-order-detail-card">
+              <span>Người lập phiếu</span>
+              <strong>{{ purchaseOrder.createdByName || "Không xác định" }}</strong>
+            </div>
             <div class="purchase-order-detail-card">
               <span>Trạng thái</span>
               <strong>
@@ -230,11 +219,11 @@ onMounted(fetchData);
             </div>
           </div>
 
-          <div class="table-responsive mt-3">
-            <table class="admin-table admin-table--orders">
+          <AdminTableRegion class="mt-3">
+            <AdminTable class="admin-table--orders">
               <thead>
                 <tr>
-                  <th>#</th>
+                  <th>STT</th>
                   <th>Hàng kho</th>
                   <th>Đơn vị</th>
                   <th>Quy cách</th>
@@ -263,13 +252,16 @@ onMounted(fetchData);
                   <td>{{ item.warehouseLocation || "---" }}</td>
                 </tr>
               </tbody>
-            </table>
-          </div>
-        </div>
-      </section>
+            </AdminTable>
+          </AdminTableRegion>
+        </AdminPanelBody>
+      </AdminPanel>
 
     </template>
   </div>
+  <Teleport to="body">
+    <PurchaseOrderPrint v-if="purchaseOrder && !loading" :order="purchaseOrder" :supplier="supplier" />
+  </Teleport>
 </template>
 
 <style scoped>

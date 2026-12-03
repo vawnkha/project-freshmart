@@ -16,6 +16,6 @@ const orders = computed(() => new Map((props.subscription.orders || []).map(orde
     <slot name="actions" :run="run" />
     <button v-if="!admin && run.orderId && ['awaiting_capture','capture_unknown'].includes(orders.get(run.orderId)?.payment_status)" type="button" class="sage-button sage-button--secondary" @click="$emit('pay',run)">Kiểm tra thanh toán kỳ {{ run.occurrenceNumber }}</button>
     <p v-if="run.paymentOutcome==='failed'" class="subscription-error">Thanh toán chưa thành công; đơn đã được hủy và hoàn kho theo quy trình hiện tại. Kỳ này không tự tạo đơn thay thế.</p>
-    <details v-if="admin && run.audit?.length"><summary>Lịch sử xử lý · {{ run.attempts }} lần thử</summary><ul><li v-for="(event,index) in run.audit" :key="index">{{ date(event.at) }} · {{ event.type }}<span v-if="event.reason"> · {{ event.reason }}</span></li></ul></details>
+    <details v-if="admin && run.audit?.length"><summary>Lịch sử xử lý</summary><ul><li v-for="(event,index) in run.audit" :key="index">{{ date(event.at) }} · {{ event.type }}<span v-if="event.reason"> · {{ event.reason }}</span></li></ul></details>
   </li></ol>
 </section></template>

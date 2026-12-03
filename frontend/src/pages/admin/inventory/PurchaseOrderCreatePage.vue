@@ -1,4 +1,10 @@
 <script setup>
+import AdminEmptyState from '@/components/admin/common/AdminEmptyState.vue';
+import AdminPageHeading from '@/components/admin/common/AdminPageHeading.vue';
+import AdminPanel from '@/components/admin/common/AdminPanel.vue';
+import AdminPanelBody from '@/components/admin/common/AdminPanelBody.vue';
+import AdminPanelHeader from '@/components/admin/common/AdminPanelHeader.vue';
+
 import { adminAlert } from '@/services/admin-dialog.service';
 import { computed, onMounted, reactive, ref } from "vue";
 import { useSchemaForm } from "@/composables/useSchemaForm";
@@ -270,32 +276,28 @@ onMounted(async () => {
 
 <template>
   <div class="admin-page">
-    <div class="admin-page-title admin-page-title--stack">
-      <h1>{{ editingId ? 'Sửa phiếu nhập nháp' : 'Tạo phiếu nhập kho' }}</h1>
-      <p v-if="missingOptionPermissions.length" role="alert">Cần quyền đọc nhà cung cấp và sản phẩm để chọn dữ liệu phiếu nhập. Vui lòng liên hệ quản trị viên.</p>
-      <p>Chọn nhà cung cấp, rồi tìm sản phẩm theo mã hoặc tên trong từng dòng hàng nhập.</p>
-    </div>
+    <AdminPageHeading stacked :title="(editingId ? 'Sửa phiếu nhập nháp' : 'Tạo phiếu nhập kho')">
+      <template #description>
+        <p v-if="missingOptionPermissions.length" role="alert">Cần quyền đọc nhà cung cấp và sản phẩm để chọn dữ liệu phiếu nhập. Vui lòng liên hệ quản trị viên.</p>
+        <p>Chọn nhà cung cấp, rồi tìm sản phẩm theo mã hoặc tên trong từng dòng hàng nhập.</p>
+      </template>
+    </AdminPageHeading>
 
-    <section class="admin-panel">
-      <div class="admin-panel__header admin-panel__header--flex">
-        <div>
-          <div class="admin-panel__header-title">Thông tin phiếu nhập</div>
-          <div class="admin-panel__header-subtitle">
-            Sau khi tạo, phiếu ở trạng thái nháp và cần confirm import để tạo lô,
-            summary, transaction.
-          </div>
-        </div>
-        <button
+    <AdminPanel>
+      <AdminPanelHeader flex title="Thông tin phiếu nhập" subtitle=" Sau khi tạo, phiếu ở trạng thái nháp và cần confirm import để tạo lô, summary, transaction. ">
+        <template #actions>
+          <button
           type="button"
           class="admin-btn admin-btn--secondary"
           @click="router.push({ name: 'admin-purchase-orders' })"
         >
           Quay lại
         </button>
-      </div>
+        </template>
+      </AdminPanelHeader>
 
-      <div class="admin-panel__body">
-        <div v-if="loading" class="admin-empty-state">Đang tải dữ liệu...</div>
+      <AdminPanelBody>
+        <AdminEmptyState v-if="loading">Đang tải dữ liệu...</AdminEmptyState>
 
         <form v-else class="admin-form purchase-order-form" @submit.prevent="submitForm">
           <div class="admin-form__row">
@@ -502,8 +504,8 @@ onMounted(async () => {
             </button>
           </div>
         </form>
-      </div>
-    </section>
+      </AdminPanelBody>
+    </AdminPanel>
   </div>
 </template>
 

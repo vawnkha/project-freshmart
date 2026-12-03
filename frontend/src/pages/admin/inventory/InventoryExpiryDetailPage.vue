@@ -1,4 +1,10 @@
 <script setup>
+import AdminEmptyState from '@/components/admin/common/AdminEmptyState.vue';
+import AdminPageHeading from '@/components/admin/common/AdminPageHeading.vue';
+import AdminPanel from '@/components/admin/common/AdminPanel.vue';
+import AdminPanelBody from '@/components/admin/common/AdminPanelBody.vue';
+import AdminPanelHeader from '@/components/admin/common/AdminPanelHeader.vue';
+
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { useAuthStore } from "@/stores/user/auth";
@@ -6,6 +12,8 @@ import { hasPermission } from "@/utils/permission.util";
 import expiryService from "@/services/expiry.service";
 import PromotionProposalModal from "@/components/admin/inventory/PromotionProposalModal.vue";
 import { expiryLabels, expiryClass, expiryDate, proposalLabels, money } from "@/utils/expiry.util";
+import InventoryProductIdentity from '@/components/admin/inventory/InventoryProductIdentity.vue';
+import { inventoryBatchNumber } from '@/utils/inventory-display.util';
 const route = useRoute(), auth = useAuthStore();
 const batch = ref(null), loading = ref(true), error = ref(""), message = ref(""), selected = ref(null), editing = ref(null);
 const stockUnit = computed(() => batch.value?.product?.unit || batch.value?.unit || "");
@@ -34,44 +42,47 @@ onBeforeUnmount(() => { ++version; });
 </script>
 <template>
   <div class="admin-workflow-page">
-    <div class="admin-page-title admin-page-title--stack">
+    <AdminPageHeading stacked>
       <RouterLink :to="{ name: 'admin-inventory-expiry', query: { inventoryItemId: typeof route.query.inventoryItemId === 'string' ? route.query.inventoryItemId : undefined, product_id: typeof route.query.product_id === 'string' ? route.query.product_id : undefined } }">{{ route.query.inventoryItemId || route.query.product_id ? '← Hạn sử dụng theo sản phẩm' : '← Cảnh báo hạn sử dụng' }}</RouterLink>
       <h1>Chi tiết lô hàng</h1>
-    </div>
+    </AdminPageHeading>
     <p v-if="message" role="status">{{ message }}</p>
-    <p v-if="loading" class="admin-empty-state" role="status">Đang tải chi tiết lô…</p>
+    <AdminEmptyState v-if="loading"  role="status" as="p">Đang tải chi tiết lô…</AdminEmptyState>
     <div v-else-if="error" class="admin-action-row" role="alert">
       <span>{{ error }}</span>
       <button type="button" class="admin-btn admin-btn--secondary" @click="load">Thử lại</button>
     </div>
 
     <template v-else-if="batch">
-      <section class="admin-panel" aria-labelledby="batch-info-title">
-        <header class="admin-panel__header admin-panel__header--flex">
-          <h2 id="batch-info-title">{{ batch.product?.name || batch.itemName }} · {{ batch.batchNumber }}</h2>
+      <AdminPanel aria-labelledby="batch-info-title">
+        <AdminPanelHeader as="header" flex>
+          <div>
+            <h2 id="batch-info-title"><InventoryProductIdentity :record="batch" /></h2>
+            <p>Số lô: {{ inventoryBatchNumber(batch) }}</p>
+          </div>
           <div class="admin-action-row">
             <span class="admin-badge" :class="expiryClass(batch.expiryStatus)">{{ expiryLabels[batch.expiryStatus] }}</span>
             <button v-if="batch.sellable && ['warning', 'urgent'].includes(batch.expiryStatus)" type="button" class="admin-btn admin-btn--primary" @click="propose()">Đề xuất giảm giá</button>
           </div>
-        </header>
-        <div class="admin-panel__body admin-form--stacked">
+        </AdminPanelHeader>
+        <AdminPanelBody class="admin-form--stacked">
           <img v-if="batch.product?.thumbnail || batch.product?.images?.[0]" :src="batch.product.thumbnail || batch.product.images[0]" :alt="batch.product.name" class="admin-thumb admin-thumb--product" width="68" height="68" />
           <dl class="admin-form__fields batch-facts">
-            <div class="admin-detail-card"><dt>Ngày sản xuất</dt><dd>{{ expiryDate(batch.manufacturingDate) }}</dd></div>
-            <div class="admin-detail-card"><dt>Ngày nhập kho</dt><dd>{{ expiryDate(batch.createdAt) }}</dd></div>
-            <div class="admin-detail-card"><dt>Hạn sử dụng</dt><dd>{{ expiryDate(batch.expiryDate) }}</dd></div>
+            <div class="admin-detail-card"><dt>Ngày sản xuất</dt><dd class="admin-date">{{ expiryDate(batch.manufacturingDate) }}</dd></div>
+            <div class="admin-detail-card"><dt>Ngày nhập kho</dt><dd class="admin-date">{{ expiryDate(batch.createdAt) }}</dd></div>
+            <div class="admin-detail-card"><dt>Hạn sử dụng</dt><dd class="admin-date">{{ expiryDate(batch.expiryDate) }}</dd></div>
             <div class="admin-detail-card"><dt>Quy cách</dt><dd>{{ batch.product?.packageSize || batch.packageSize || 'Chưa ghi nhận' }}</dd></div>
             <div class="admin-detail-card"><dt>Số lượng nhập</dt><dd>{{ batch.originalQuantity ?? 'Chưa ghi nhận' }} {{ stockUnit }}</dd></div>
             <div class="admin-detail-card"><dt>Tồn chưa phân bổ</dt><dd>{{ batch.quantity }} {{ stockUnit }}</dd></div>
             <div class="admin-detail-card"><dt>Giữ riêng chưa trừ kho</dt><dd>{{ batch.reservedQuantity }} {{ stockUnit }}</dd></div>
           </dl>
           <p>{{ batch.daysRemaining === null ? 'Chưa rõ số ngày' : batch.daysRemaining + ' ngày còn lại' }} · Trạng thái kho {{ batch.status }}</p>
-        </div>
-      </section>
+        </AdminPanelBody>
+      </AdminPanel>
 
-      <details class="admin-panel admin-disclosure">
-        <summary class="admin-panel__header">Điều chỉnh hạn sử dụng theo chứng từ</summary>
-        <form class="admin-panel__body admin-form--stacked" :aria-busy="correcting" @submit.prevent="correctExpiry">
+      <AdminPanel class="admin-disclosure" as="details">
+        <AdminPanelHeader as="summary">Điều chỉnh hạn sử dụng theo chứng từ</AdminPanelHeader>
+        <AdminPanelBody class="admin-form--stacked" :aria-busy="correcting" @submit.prevent="correctExpiry" as="form">
           <label class="admin-form__field batch-expiry-field">
             Hạn sử dụng
             <input v-model="correctionDate" class="admin-form__control" type="date" required />
@@ -84,18 +95,18 @@ onBeforeUnmount(() => { ++version; });
           <div class="admin-action-row">
             <button type="submit" class="admin-btn admin-btn--primary" :disabled="correcting">{{ correcting ? 'Đang lưu…' : 'Lưu điều chỉnh' }}</button>
           </div>
-        </form>
-      </details>
+        </AdminPanelBody>
+      </AdminPanel>
 
-      <section class="admin-panel" aria-labelledby="batch-proposals-title">
-        <header class="admin-panel__header admin-panel__header--flex">
+      <AdminPanel aria-labelledby="batch-proposals-title">
+        <AdminPanelHeader as="header" flex>
           <h2 id="batch-proposals-title">Đề xuất và khuyến mãi liên quan</h2>
           <div v-if="batch.proposals.length && hasPermission(auth, 'discount:manage')" class="admin-action-row">
             <RouterLink to="/admin/discounts/proposals" class="admin-btn admin-btn--secondary">Quản lý phê duyệt</RouterLink>
           </div>
-        </header>
-        <div class="admin-panel__body">
-          <p v-if="!batch.proposals.length" class="admin-empty-state">Chưa có đề xuất.</p>
+        </AdminPanelHeader>
+        <AdminPanelBody>
+          <AdminEmptyState v-if="!batch.proposals.length" as="p">Chưa có đề xuất.</AdminEmptyState>
           <article v-for="proposal in batch.proposals" :key="proposal._id" class="batch-proposal admin-form--stacked">
             <p><strong>{{ proposalLabels[proposal.status] }}</strong> · {{ proposal.percent }}% · {{ money(proposal.discountedPrice) }} · {{ proposal.quantity }} {{ stockUnit }}</p>
             <p>{{ expiryDate(proposal.startDate) }} – {{ expiryDate(proposal.endDate) }} · {{ proposal.discountCode || 'Chưa tạo mã' }}</p>
@@ -114,18 +125,18 @@ onBeforeUnmount(() => { ++version; });
               <p v-else>Chưa có lịch sử thay đổi.</p>
             </details>
           </article>
-        </div>
-      </section>
+        </AdminPanelBody>
+      </AdminPanel>
 
-      <section class="admin-panel" aria-labelledby="batch-alert-history">
-        <h2 id="batch-alert-history" class="admin-panel__header">Lịch sử cảnh báo</h2>
-        <div class="admin-panel__body">
-          <p v-if="!batch.alerts.length" class="admin-empty-state">Chưa có thông báo được gửi.</p>
+      <AdminPanel aria-labelledby="batch-alert-history">
+        <AdminPanelHeader id="batch-alert-history" as="h2">Lịch sử cảnh báo</AdminPanelHeader>
+        <AdminPanelBody>
+          <AdminEmptyState v-if="!batch.alerts.length" as="p">Chưa có thông báo được gửi.</AdminEmptyState>
           <ul v-else>
             <li v-for="alert in batch.alerts" :key="alert._id">{{ expiryDate(alert.created_at) }} · {{ alert.title }} · {{ alert.content }}</li>
           </ul>
-        </div>
-      </section>
+        </AdminPanelBody>
+      </AdminPanel>
     </template>
     <PromotionProposalModal :batch-id="selected" :proposal="editing" @close="selected = null" @saved="saved" />
   </div>

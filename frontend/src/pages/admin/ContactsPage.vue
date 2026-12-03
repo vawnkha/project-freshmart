@@ -1,4 +1,12 @@
 <script setup>
+import AdminToolbar from '@/components/admin/common/AdminToolbar.vue';
+
+import AdminPageHeading from '@/components/admin/common/AdminPageHeading.vue';
+import AdminPanel from '@/components/admin/common/AdminPanel.vue';
+import AdminPanelBody from '@/components/admin/common/AdminPanelBody.vue';
+import AdminPanelHeader from '@/components/admin/common/AdminPanelHeader.vue';
+import AdminStatRow from '@/components/admin/common/AdminStatRow.vue';
+
 import { adminConfirm, adminAlert } from '@/services/admin-dialog.service';
 import { computed, onMounted, reactive, ref } from "vue";
 import contactService from "@/services/contact.service";
@@ -181,38 +189,22 @@ onMounted(fetchContacts);
 
 <template>
   <div class="admin-page">
-    <div class="admin-page-title admin-page-title--stack">
-      <h1>Liên hệ khách hàng</h1>
-      <p>
-        Quản lý liên hệ, theo dõi phản hồi và gửi email trực tiếp cho khách.
-      </p>
-    </div>
+    <AdminPageHeading stacked title="Liên hệ khách hàng" description=" Quản lý liên hệ, theo dõi phản hồi và gửi email trực tiếp cho khách. " />
 
-    <div class="admin-stat-row contact-stat-row">
-      <div class="admin-stat-card">
-        <div class="admin-stat-card__label">Tổng liên hệ</div>
-        <div class="admin-stat-card__value">{{ totalContacts }}</div>
-      </div>
+    <AdminStatRow :items="[
+        { label: 'Tổng liên hệ', value: totalContacts },
+        { label: 'Chờ phản hồi', value: pendingContacts },
+        { label: 'Đã phản hồi', value: repliedContacts },
+      ]" />
 
-      <div class="admin-stat-card">
-        <div class="admin-stat-card__label">Chờ phản hồi</div>
-        <div class="admin-stat-card__value">{{ pendingContacts }}</div>
-      </div>
-
-      <div class="admin-stat-card">
-        <div class="admin-stat-card__label">Đã phản hồi</div>
-        <div class="admin-stat-card__value">{{ repliedContacts }}</div>
-      </div>
-    </div>
-
-    <section class="admin-panel contact-page">
-      <div class="admin-panel__header contact-page__intro">
+    <AdminPanel class="contact-page">
+      <AdminPanelHeader class="contact-page__intro">
         Tại đây, bạn có thể xem và quản lý các thông tin liên lạc từ khách hàng,
         trả lời câu hỏi và gửi phản hồi trực tiếp qua email.
-      </div>
+      </AdminPanelHeader>
 
-      <div class="admin-panel__body">
-        <div class="contact-toolbar">
+      <AdminPanelBody>
+        <AdminToolbar class="contact-toolbar" unstyled>
           <input
             v-model="filters.keyword"
             type="text"
@@ -229,7 +221,7 @@ onMounted(fetchContacts);
           <button class="admin-btn admin-btn--secondary" @click="fetchContacts">
             Làm mới
           </button>
-        </div>
+        </AdminToolbar>
 
         <div class="contact-layout">
           <aside class="contact-sidebar">
@@ -397,7 +389,7 @@ onMounted(fetchContacts);
             </div>
           </section>
         </div>
-      </div>
-    </section>
+      </AdminPanelBody>
+    </AdminPanel>
   </div>
 </template>

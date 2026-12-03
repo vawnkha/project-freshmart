@@ -11,6 +11,7 @@ const { inferenceResult } = require("../validators/shrimp-diagnosis.validator");
 
 class ShrimpDiagnosisService {
   constructor(client, { config = diagnosisConfig(), http = axios } = {}) {
+    this.deletion = new (require('./resource-deletion.service'))(client);
     this.repository = new Repository(client); this.config = config; this.http = http;
   }
   filePath(key) {
@@ -65,7 +66,8 @@ class ShrimpDiagnosisService {
     try {
       // A hidden durable reservation makes a crash between DB and disk writes
       // discoverable. History only exposes records whose image is ready.
-      await this.repository.collection.insertOne(record);
+      await this.deletion.withReferences([{ collection: 'users', id: record.userId }],
+        session => this.repository.collection.insertOne(record, { session }));
       await fs.writeFile(target, file.buffer, { flag: "wx" });
       const update = await this.repository.collection.updateOne({ _id: record._id, storageState: "pending" }, { $set: { storageState: "ready" } });
       if (update.modifiedCount !== 1) throw new Error("Diagnosis image reservation was lost");

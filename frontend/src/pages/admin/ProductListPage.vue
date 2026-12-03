@@ -1,4 +1,14 @@
 <script setup>
+import AdminEmptyState from '@/components/admin/common/AdminEmptyState.vue';
+import AdminPageHeading from '@/components/admin/common/AdminPageHeading.vue';
+import AdminPanel from '@/components/admin/common/AdminPanel.vue';
+import AdminPanelBody from '@/components/admin/common/AdminPanelBody.vue';
+import AdminPanelHeader from '@/components/admin/common/AdminPanelHeader.vue';
+import AdminStatRow from '@/components/admin/common/AdminStatRow.vue';
+import AdminTable from '@/components/admin/common/AdminTable.vue';
+import AdminTableRegion from '@/components/admin/common/AdminTableRegion.vue';
+import AdminToolbar from '@/components/admin/common/AdminToolbar.vue';
+
 import { adminAlert, adminConfirm } from '@/services/admin-dialog.service';
 import { normalizeId } from "@/utils/id.util";
 import { computed, nextTick, onMounted, reactive, ref, watch } from "vue";
@@ -15,6 +25,7 @@ import { cleanSpecs } from '@/validators/technical-specs.validator';
 const technicalEditor = ref(null);
 const metadata = reactive({ technicalSpecs: {}, packageMeasure: null, packageSize: '', storageInstruction: '', expiryMonths: '' });
 import AdminPagination from "@/components/admin/common/AdminPagination.vue";
+import AdminExportButton from "@/components/admin/common/AdminExportButton.vue";
 import {
   imageFileSchema,
   optionalNonNegativeNumberSchema,
@@ -363,66 +374,44 @@ onMounted(fetchData);
 
 <template>
   <div class="admin-page">
-    <div class="admin-page-title admin-page-title--stack">
-      <h1>Quản lý sản phẩm</h1>
-      <p>Danh sách tất cả sản phẩm</p>
-    </div>
+    <AdminPageHeading stacked title="Quản lý sản phẩm" description="Danh sách tất cả sản phẩm" />
 
-    <div class="admin-stat-row admin-stat-row--products">
-      <div class="admin-stat-card">
-        <div class="admin-stat-card__label">Tổng sản phẩm</div>
-        <div class="admin-stat-card__value">{{ totalProducts }}</div>
-      </div>
+    <AdminStatRow class="admin-stat-row--products" :items="[
+        { label: 'Tổng sản phẩm', value: totalProducts },
+        { label: 'Còn hàng', value: inStockProducts },
+        { label: 'Hết hàng', value: outOfStockProducts },
+        { label: 'Danh mục', value: categories.length },
+      ]" />
 
-      <div class="admin-stat-card">
-        <div class="admin-stat-card__label">Còn hàng</div>
-        <div class="admin-stat-card__value">{{ inStockProducts }}</div>
-      </div>
-
-      <div class="admin-stat-card">
-        <div class="admin-stat-card__label">Hết hàng</div>
-        <div class="admin-stat-card__value">{{ outOfStockProducts }}</div>
-      </div>
-
-      <div class="admin-stat-card">
-        <div class="admin-stat-card__label">Danh mục</div>
-        <div class="admin-stat-card__value">{{ categories.length }}</div>
-      </div>
-    </div>
-
-    <section class="admin-panel admin-panel--products">
-      <div class="admin-panel__header admin-panel__header--flex">
-        <div>
-          <div class="admin-panel__header-title">Danh sách sản phẩm</div>
-          <div class="admin-panel__header-subtitle">
-            Quản lý thông tin sản phẩm và hiển thị trên website.
-          </div>
-        </div>
-
-        <div class="product-list-actions">
+    <AdminPanel class="admin-panel--products">
+      <AdminPanelHeader flex title="Danh sách sản phẩm" subtitle=" Quản lý thông tin sản phẩm và hiển thị trên website. ">
+        <template #actions>
+          <div class="product-list-actions">
+          <AdminExportButton mode="products" :rows="filteredProducts" :categories="categories" :disabled="saving" />
           <RouterLink class="admin-btn admin-btn--primary" to="/admin/products/create">Thêm sản phẩm</RouterLink>
           <button class="admin-btn admin-btn--secondary" @click="fetchData">
             Làm mới
           </button>
         </div>
-      </div>
+        </template>
+      </AdminPanelHeader>
 
-      <div class="admin-panel__body">
-        <div class="admin-toolbar admin-toolbar--single">
+      <AdminPanelBody>
+        <AdminToolbar class="admin-toolbar--single">
           <input
             v-model="keyword"
             type="text"
             class="admin-toolbar__input"
             placeholder="Tìm kiếm"
           />
-        </div>
+        </AdminToolbar>
 
-        <div v-if="!filteredProducts.length" class="admin-empty-state">
+        <AdminEmptyState v-if="!filteredProducts.length">
           Không có sản phẩm phù hợp
-        </div>
+        </AdminEmptyState>
 
-        <div v-else class="table-responsive">
-          <table class="admin-table admin-table--products">
+        <AdminTableRegion v-else>
+          <AdminTable class="admin-table--products">
             <thead>
               <tr>
                 <th>Hình ảnh</th>
@@ -515,7 +504,7 @@ onMounted(fetchData);
                 </td>
               </tr>
             </tbody>
-          </table>
+          </AdminTable>
 
           <AdminPagination
             v-model="currentPage"
@@ -523,9 +512,9 @@ onMounted(fetchData);
             :page-size="pageSize"
             @change="handlePageChange"
           />
-        </div>
-      </div>
-    </section>
+        </AdminTableRegion>
+      </AdminPanelBody>
+    </AdminPanel>
 
     <div v-if="priceProduct" class="admin-modal-mask" @click.self="!visibilityBusy[priceProduct._id] && (priceProduct = null)">
       <form class="admin-modal" role="dialog" aria-modal="true" aria-labelledby="visibility-price-title" @submit.prevent="publishWithPrice">

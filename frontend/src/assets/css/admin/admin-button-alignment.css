@@ -1,0 +1,83 @@
+/* Shared admin button alignment; purchase-order screens keep their original layout. */
+.admin-layout.admin-button-alignment-enabled .admin-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  text-align: center;
+  vertical-align: middle;
+  line-height: 1.4;
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+.admin-layout.admin-button-alignment-enabled .admin-table td:has(> :is(.admin-action-stack, .admin-action-row, .admin-table__actions)),
+.admin-layout.admin-button-alignment-enabled .admin-table td:has(> .admin-badge) {
+  text-align: center;
+  vertical-align: middle;
+}
+
+.admin-layout.admin-button-alignment-enabled .admin-table td > :is(.admin-action-stack, .admin-action-row, .admin-table__actions) {
+  justify-content: center;
+  gap: 8px;
+  margin-inline: auto;
+}
+
+.admin-layout.admin-button-alignment-enabled .admin-table td > .admin-action-stack:not(.admin-action-stack--row),
+.admin-layout.admin-button-alignment-enabled .admin-table td > .admin-action-row {
+  flex-direction: column;
+  align-items: stretch;
+  width: fit-content;
+  max-width: 100%;
+}
+
+.admin-layout.admin-button-alignment-enabled .admin-table td > :is(.admin-action-stack, .admin-action-row, .admin-table__actions) > .admin-btn {
+  min-width: 110px;
+}
+
+.admin-layout.admin-button-alignment-enabled .admin-table td > .admin-action-row > .admin-btn {
+  min-width: 144px;
+}
+
+.admin-layout.admin-button-alignment-enabled .admin-table .admin-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  line-height: 1.4;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.admin-layout.admin-button-alignment-enabled .admin-table td > .admin-badge + small {
+  display: block;
+  margin-top: 4px;
+}
+
+/* Banner: reserve only enough width for edit/delete, keep status on one line. */
+.admin-layout.admin-button-alignment-enabled .admin-table:has(.banner-status-control) :is(th, td):last-child {
+  width: 1%;
+  white-space: nowrap;
+}
+
+.admin-layout.admin-button-alignment-enabled .admin-table:has(.banner-status-control) td > .admin-table__actions {
+  flex-direction: column;
+  align-items: stretch;
+  width: 88px;
+}
+
+.admin-layout.admin-button-alignment-enabled .admin-table:has(.banner-status-control) td > .admin-table__actions > .admin-btn {
+  min-width: 88px;
+}
+
+.admin-layout.admin-button-alignment-enabled .admin-table .banner-status-control {
+  flex-wrap: nowrap;
+  justify-content: center;
+  white-space: nowrap;
+}
+
+.admin-layout.admin-button-alignment-enabled .banner-status-control > :is(.admin-badge, .admin-btn) {
+  flex-shrink: 0;
+}
+
+

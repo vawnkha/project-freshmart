@@ -1,4 +1,14 @@
 <script setup>
+import AdminEmptyState from '@/components/admin/common/AdminEmptyState.vue';
+import AdminPageHeading from '@/components/admin/common/AdminPageHeading.vue';
+import AdminPanel from '@/components/admin/common/AdminPanel.vue';
+import AdminPanelBody from '@/components/admin/common/AdminPanelBody.vue';
+import AdminPanelHeader from '@/components/admin/common/AdminPanelHeader.vue';
+import AdminStatRow from '@/components/admin/common/AdminStatRow.vue';
+import AdminTable from '@/components/admin/common/AdminTable.vue';
+import AdminTableRegion from '@/components/admin/common/AdminTableRegion.vue';
+import AdminToolbar from '@/components/admin/common/AdminToolbar.vue';
+
 import { adminAlert, adminConfirm } from '@/services/admin-dialog.service';
 import { normalizeId } from "@/utils/id.util";
 import { normalizeNewsTags } from "@/utils/news-tags.util";
@@ -126,40 +136,26 @@ onMounted(fetchData);
 
 <template>
   <div class="admin-page">
-    <div class="admin-page-title admin-page-title--stack">
-      <h1>Bài viết</h1>
-      <p>Quản lý nội dung tin tức/blog hiển thị trên website.</p>
-    </div>
+    <AdminPageHeading stacked title="Bài viết" description="Quản lý nội dung tin tức/blog hiển thị trên website." />
 
-    <div class="admin-stat-row admin-stat-row--orders">
-      <div class="admin-stat-card">
-        <div class="admin-stat-card__label">Tổng bài viết</div>
-        <div class="admin-stat-card__value">{{ articles.length }}</div>
-      </div>
-      <div class="admin-stat-card">
-        <div class="admin-stat-card__label">Đã xuất bản</div>
-        <div class="admin-stat-card__value">{{ publishedCount }}</div>
-      </div>
-      <div class="admin-stat-card">
-        <div class="admin-stat-card__label">Bản nháp</div>
-        <div class="admin-stat-card__value">{{ draftCount }}</div>
-      </div>
-    </div>
+    <AdminStatRow class="admin-stat-row--orders" :items="[
+        { label: 'Tổng bài viết', value: articles.length },
+        { label: 'Đã xuất bản', value: publishedCount },
+        { label: 'Bản nháp', value: draftCount },
+      ]" />
 
-    <section class="admin-panel">
-      <div class="admin-panel__header admin-panel__header--flex">
-        <div>
-          <div class="admin-panel__header-title">Danh sách bài viết</div>
-        </div>
-
-        <RouterLink class="admin-btn admin-btn--primary" :to="{ name: 'admin-news-create' }">
+    <AdminPanel>
+      <AdminPanelHeader flex title="Danh sách bài viết">
+        <template #actions>
+          <RouterLink class="admin-btn admin-btn--primary" :to="{ name: 'admin-news-create' }">
           <i class="fa-solid fa-plus me-1"></i>
           Thêm bài viết
         </RouterLink>
-      </div>
+        </template>
+      </AdminPanelHeader>
 
-      <div class="admin-panel__body">
-        <div class="row admin-toolbar">
+      <AdminPanelBody>
+        <AdminToolbar class="row">
           <div class="col-md-5">
             <input
               v-model="keyword"
@@ -188,14 +184,14 @@ onMounted(fetchData);
               <option value="archived">Đã lưu trữ</option>
             </select>
           </div>
-        </div>
+        </AdminToolbar>
 
-        <div v-if="loading" class="admin-empty-state">Đang tải bài viết...</div>
-        <div v-else-if="!filteredArticles.length" class="admin-empty-state">
+        <AdminEmptyState v-if="loading">Đang tải bài viết...</AdminEmptyState>
+        <AdminEmptyState v-else-if="!filteredArticles.length">
           Chưa có bài viết phù hợp.
-        </div>
-        <div v-else class="table-responsive">
-          <table class="admin-table admin-table--orders">
+        </AdminEmptyState>
+        <AdminTableRegion v-else>
+          <AdminTable class="admin-table--orders">
             <thead>
               <tr>
                 <th>Bài viết</th>
@@ -250,16 +246,16 @@ onMounted(fetchData);
                 </td>
               </tr>
             </tbody>
-          </table>
+          </AdminTable>
 
           <AdminPagination
             v-model="currentPage"
             :total-items="filteredArticles.length"
             :page-size="pageSize"
           />
-        </div>
-      </div>
-    </section>
+        </AdminTableRegion>
+      </AdminPanelBody>
+    </AdminPanel>
   </div>
 </template>
 

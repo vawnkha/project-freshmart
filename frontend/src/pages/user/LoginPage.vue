@@ -5,6 +5,7 @@ import { subscriptionLoginReturn } from "@/utils/subscription.util";
 import { articleLoginReturn } from "@/utils/article-comment.util";
 import { liveChatLoginReturn } from "@/utils/live-chat-route.util";
 import PasswordField from "@/components/user/auth/PasswordField.vue";
+import ActivationResend from '@/components/user/auth/ActivationResend.vue';
 import { useAuthRequestContext } from "@/components/user/auth/useAuthRequestContext";
 import AuthPanel from "@/components/user/common/AuthPanel.vue";
 import { reactive, ref, onMounted, onBeforeUnmount } from "vue";
@@ -41,6 +42,7 @@ const requestContext=useAuthRequestContext();
 const loading = ref(false);
 const errorMessage = ref("");
 const successMessage = ref("");
+const activationRequired = ref(route.query.activation === 'required');
 
 onMounted(() => {
   if (route.query.status === "success") {
@@ -75,6 +77,7 @@ async function handleLogin() {
     if (disposed || isAuthRequestInvalidated(error) || (loginRequest && !loginRequest.isCurrent(false))) return;
     setErrors(userFieldErrors(error));
     errorMessage.value = userError(error, "Đăng nhập thất bại");
+    if (error.response?.data?.code === 'ACCOUNT_PENDING') activationRequired.value = true;
   } finally {
     if (!disposed) loading.value = false;
   }
@@ -83,6 +86,7 @@ async function handleLogin() {
 
 <template>
   <AuthPanel
+    v-if="!activationRequired"
     title="Đăng nhập"
     description="Đăng nhập để quản lý đơn hàng và sản phẩm yêu thích."
     ><form @submit.prevent="handleLogin" novalidate>
@@ -134,7 +138,10 @@ async function handleLogin() {
         <router-link to="/forgot-password">Quên mật khẩu?</router-link
         ><router-link to="/register">Tạo tài khoản mới</router-link>
       </div>
+      <a @click="activationRequired=true">Gửi lại email kích hoạt</a>
       <StorefrontFeedback :message="errorMessage || successMessage" :type="errorMessage ? 'error' : 'success'" />
-    </form></AuthPanel
+    </form>
+    </AuthPanel
   >
+  <ActivationResend v-else :email="loginForm.email" @back="activationRequired=false" />
 </template>

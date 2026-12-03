@@ -6,12 +6,7 @@ __pycache__/
 
 # Local settings and logs
 .env
-.env.*
-.env.example
-*.log
+.log
 
 # Model artifacts are installed separately and must not be committed.
-models/**/*.pt
-models/*.pt
-
-# Configuration templates are safe to version
+models/

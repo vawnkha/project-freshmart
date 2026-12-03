@@ -1,5 +1,6 @@
 <script setup>
 import { computed, reactive, ref, watch } from "vue";
+import AdminEmptyState from '@/components/admin/common/AdminEmptyState.vue';
 import expiryService from "@/services/expiry.service";
 import { useDialogFocus } from "@/composables/useDialogFocus";
 import { expiryDate, money, vietnamInput, proposalPayload } from "@/utils/expiry.util";
@@ -50,7 +51,7 @@ async function submit() {
         </header>
         <form class="admin-form" :aria-busy="saving || loading" @submit.prevent="submit">
           <div class="admin-modal__body admin-form--stacked">
-            <p v-if="loading" class="admin-empty-state" role="status">Đang lấy giá và tồn kho hiện tại…</p>
+            <AdminEmptyState v-if="loading" role="status" as="p">Đang lấy giá và tồn kho hiện tại…</AdminEmptyState>
             <p v-if="error" class="admin-form__error" role="alert">{{ error }}</p>
             <template v-if="recommendation">
               <div>

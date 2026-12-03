@@ -45,7 +45,7 @@ exports.create = async (req, res, next) => {
     const userService = new UserService(MongoDB.client);
     const existed = await userService.findByEmail(req.body.email);
     if (existed) {
-      return next(new ApiError(400, "Email đã được sử dụng"));
+      return next(new ApiError(400, "Không thể đăng ký bằng email này. Nếu đã đăng ký, hãy đăng nhập hoặc yêu cầu gửi lại email kích hoạt.", 'EMAIL_UNAVAILABLE'));
     }
     const { insertedId } = await userService.create(req.body);
     return res.status(201).json({
@@ -56,6 +56,13 @@ exports.create = async (req, res, next) => {
   } catch (error) {
     next(error);
   }
+};
+
+exports.resendActivation = async (req, res, next) => {
+  try {
+    await new UserService(MongoDB.client).resendActivation(req.body.email);
+    return res.json({ message: 'Nếu email đủ điều kiện, liên kết kích hoạt mới sẽ được gửi. Vui lòng kiểm tra email và thư rác để hoàn tất kích hoạt. Tài khoản nhân viên/quản trị cần liên hệ quản trị viên.' });
+  } catch (_) { return next(new ApiError(500, 'Chưa thể xử lý yêu cầu. Vui lòng thử lại sau.')); }
 };
 
 exports.activate = async (req, res, next) => {
@@ -97,7 +104,7 @@ exports.activate = async (req, res, next) => {
 
     if (!user) {
       return res.redirect(
-        `${frontendBaseUrl}/login?status=error&message=${encodeURIComponent(
+        `${frontendBaseUrl}/login?activation=required&status=error&message=${encodeURIComponent(
           "Token kích hoạt không hợp lệ hoặc đã hết hạn",
         )}`,
       );
@@ -122,6 +129,15 @@ exports.findAll = async (req, res, next) => {
     const userService = new UserService(MongoDB.client);
     const users = await userService.findAll();
     res.send(await sanitizeUsersWithRbac(users));
+  } catch (error) {
+    next(error);
+  }
+};
+
+exports.exportCustomers = async (req, res, next) => {
+  try {
+    const data = await new UserService(MongoDB.client).customerExportRows();
+    res.set("Cache-Control", "no-store").send({ data });
   } catch (error) {
     next(error);
   }

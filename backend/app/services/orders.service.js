@@ -447,6 +447,8 @@ class OrdersService {
     shippingMethodId = null,
     discountCode = "",
     allocateBatches = true,
+    subscriptionQuote = false,
+    recurring = false,
     sourceItems,
     session,
   }) {
@@ -511,13 +513,14 @@ class OrdersService {
     const reserved = new Map(), automaticOffers = new Map();
     const choiceService = new (require('./expiry-choice.service'))(this.client);
     const requestedDiscount = discountCode ? await this.Discount.findOne({ code: String(discountCode).trim().toUpperCase() }, { session }) : null;
+    if ((subscriptionQuote || recurring) && requestedDiscount?.scope === 'batch') return { error: 'Đơn định kỳ chỉ áp dụng ưu đãi không gắn với lô giảm giá do hạn sử dụng.' };
     const preferredBatchId = requestedDiscount?.scope === "batch" ? requestedDiscount.batchId : null;
 
     for (const cartItem of cartItems) {
       const product = productMap.get(String(cartItem.product_id));
       if (!product)
         return { error: "San pham trong gio hang khong con ton tai" };
-      if (session) {
+      if (session && !subscriptionQuote) {
         // Synchronize with product edits/disable, including concurrent legacy sales.
         await this.Product.updateOne(
           { _id: product._id },
@@ -537,7 +540,7 @@ class OrdersService {
           return { error: `Sản phẩm "${product.name}" chưa được kích hoạt` };
         }
 
-        if (session)
+        if (session && !subscriptionQuote)
           await this.inventoryService.stockService.acquireItem(
             inventoryItemId,
             session,
@@ -553,7 +556,7 @@ class OrdersService {
           return { error: `Hàng kho của "${product.name}" không hoạt động` };
         }
 
-        const stock =
+        const stock = subscriptionQuote ? Infinity :
           await this.inventoryService.stockService.getAvailableStock(
             inventoryItemId,
             { session },
@@ -563,7 +566,11 @@ class OrdersService {
         }
 
         let selected;
-        if (cartItem.expiryChoice) {
+        let recurringResult;
+        if (recurring && !subscriptionQuote) {
+          recurringResult = await choiceService.recurringAllocation(product, qty, this.inventoryService, { session, reserved, expiryChoice: cartItem.expiryChoice });
+          selected = recurringResult.quote;
+        } else if (cartItem.expiryChoice && !subscriptionQuote) {
           selected = await choiceService.quote(product, cartItem.expiryChoice, qty, { session, reserved });
           if (sourceItems === undefined && selected.quoteFingerprint !== cartItem.quoteFingerprint) throw new ApiError(409, 'Giá hoặc hạn dùng trong giỏ đã thay đổi. Vui lòng xác nhận lại từng dòng.', 'EXPIRY_QUOTE_CHANGED');
           if (selected.discount) {
@@ -571,13 +578,13 @@ class OrdersService {
             automaticOffers.set(key, old ? { ...old, eligibleQuantity: old.eligibleQuantity + qty, discount_amount: old.discount_amount + selected.discountAmount, batchBreakdown: [...old.batchBreakdown, ...selected.discount.batchBreakdown] } : selected.discount);
           }
         }
-        const allocationResult = selected ? { ok: true, allocation: selected.allocations } : (allocateBatches || preferredBatchId)
+        const allocationResult = subscriptionQuote ? { ok: true, allocation: [] } : recurringResult || (selected ? { ok: true, allocation: selected.allocations } : (allocateBatches || preferredBatchId)
           ? await this.inventoryService.allocateFefo(inventoryItemId, qty, {
               session,
               preferredBatchId,
               reserved,
             })
-          : { ok: true, allocation: [] };
+          : { ok: true, allocation: [] });
 
         if (!allocationResult.ok) {
           return {
@@ -630,7 +637,7 @@ class OrdersService {
         return { error: `Sản phẩm "${product.name}" chưa được kích hoạt` };
       }
 
-      if (Number(product.stock || 0) < qty) {
+      if (!subscriptionQuote && Number(product.stock || 0) < qty) {
         return { error: `Sản phẩm "${product.name}" không đủ tồn kho` };
       }
 
@@ -831,6 +838,7 @@ class OrdersService {
           if (beforeCreate) await beforeCreate(session);
           const plan = await this.buildCheckoutPlan({
             sourceItems,
+            recurring: !!subscriptionContext?.subscriptionRunId,
             userId,
             addressId,
             shippingMethodId,
@@ -1021,9 +1029,6 @@ class OrdersService {
     return audience === "admin" ? order : this.sanitizeCustomerOrder(order);
   }
 
-  async pushStatus(orderId, status, note = "") {
-    return this.transitionStatus(orderId, status, null, note);
-  }
 
   async transitionStatus(orderId, status, actor = null, note = "") {
     const oid = toObjectId(orderId);
@@ -1505,6 +1510,7 @@ class OrdersService {
 
   async getCheckoutPreview({
     sourceItems,
+    recurring = false,
     userId,
     addressId,
     shippingMethodId,
@@ -1512,6 +1518,7 @@ class OrdersService {
   }) {
     const plan = await this.buildCheckoutPlan({
       sourceItems,
+      recurring,
       userId,
       addressId,
       shippingMethodId,

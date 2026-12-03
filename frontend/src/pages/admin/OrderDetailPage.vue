@@ -1,4 +1,11 @@
 <script setup>
+import AdminPageHeading from '@/components/admin/common/AdminPageHeading.vue';
+import AdminPanel from '@/components/admin/common/AdminPanel.vue';
+import AdminPanelBody from '@/components/admin/common/AdminPanelBody.vue';
+import AdminPanelHeader from '@/components/admin/common/AdminPanelHeader.vue';
+import AdminTable from '@/components/admin/common/AdminTable.vue';
+import AdminTableRegion from '@/components/admin/common/AdminTableRegion.vue';
+
 import { adminAlert } from '@/services/admin-dialog.service';
 import { computed, onMounted, ref } from "vue";
 import { useRoute } from "vue-router";
@@ -96,13 +103,13 @@ onMounted(fetchOrder);
 
 <template>
   <div v-if="order" class="admin-page">
-    <div class="admin-page-title">Hóa đơn</div>
+    <AdminPageHeading>Hóa đơn</AdminPageHeading>
     <section v-if="order.deliveryAlert?.blocked" class="admin-alert admin-alert--danger order-batch-warning" role="alert">
       <h2>{{ order.deliveryAlert.title }}</h2>
       <p>{{ order.deliveryAlert.message }}</p>
       <p><strong>Mã đơn hàng:</strong> {{ order._id }}</p>
-      <div class="table-responsive">
-        <table class="admin-table">
+      <AdminTableRegion>
+        <AdminTable>
           <thead><tr><th>Sản phẩm</th><th>Mã lô</th><th>Số lượng</th><th>Hạn sử dụng</th><th>Trạng thái lô</th><th>Nguyên nhân</th></tr></thead>
           <tbody>
             <tr v-for="issue in order.deliveryAlert.affectedItems" :key="`${issue.batchId}-${issue.productName}`">
@@ -114,14 +121,14 @@ onMounted(fetchOrder);
               <td>{{ alertReason(issue.reason) }}</td>
             </tr>
           </tbody>
-        </table>
-      </div>
+        </AdminTable>
+      </AdminTableRegion>
       <p>{{ order.deliveryAlert.guidance }}</p>
       <OrderExpiryNote :order="order" />
     </section>
-    <details v-if="canUpdateOrders && ['shipping', 'completed', 'cancel_pending'].includes(order.status)" class="admin-panel admin-disclosure">
-      <summary class="admin-panel__header">Xác nhận đã nhận hàng hoàn</summary>
-      <form class="admin-panel__body admin-form--stacked" :aria-busy="returning" @submit.prevent="returnReceived">
+    <AdminPanel v-if="canUpdateOrders && ['shipping', 'completed', 'cancel_pending'].includes(order.status)" class="admin-disclosure" as="details">
+      <AdminPanelHeader as="summary">Xác nhận đã nhận hàng hoàn</AdminPanelHeader>
+      <AdminPanelBody class="admin-form--stacked" :aria-busy="returning" @submit.prevent="returnReceived" as="form">
         <p>Chỉ xác nhận sau khi đã nhận lại toàn bộ hàng. Hệ thống hoàn về đúng lô; lô khóa hoặc hết hạn không được mở bán. Thanh toán PayPal hoàn tất sẽ được hoàn tiền trước khi hoàn kho.</p>
         <label class="admin-form__field">
           Lý do / biên bản nhận hàng
@@ -133,13 +140,13 @@ onMounted(fetchOrder);
             {{ returning ? 'Đang xử lý…' : 'Xác nhận nhận đủ hàng' }}
           </button>
         </div>
-      </form>
-    </details>
+      </AdminPanelBody>
+    </AdminPanel>
 
-    <section ref="invoiceRef" class="admin-panel admin-invoice-panel">
-      <div class="admin-panel__header">Hóa đơn</div>
+    <AdminPanel ref="invoiceRef" class="admin-invoice-panel">
+      <AdminPanelHeader>Hóa đơn</AdminPanelHeader>
 
-      <div class="admin-panel__body">
+      <AdminPanelBody>
         <div class="invoice-hero">
           <div class="invoice-hero__left">
             <div class="invoice-hero__icon">
@@ -204,8 +211,8 @@ onMounted(fetchOrder);
           </div>
         </div>
 
-        <div class="table-responsive">
-          <table class="admin-table admin-table--invoice">
+        <AdminTableRegion>
+          <AdminTable class="admin-table--invoice">
             <thead>
               <tr>
                 <th>Ảnh</th>
@@ -241,8 +248,8 @@ onMounted(fetchOrder);
                 </td>
               </tr>
             </tbody>
-          </table>
-        </div>
+          </AdminTable>
+        </AdminTableRegion>
 
         <div class="invoice-bottom">
           <div class="invoice-payment-box">
@@ -301,7 +308,7 @@ onMounted(fetchOrder);
           </div>
 
           <div class="invoice-total-box">
-            <table class="admin-table admin-table--total">
+            <AdminTable class="admin-table--total">
               <tbody>
                 <tr>
                   <th>Tiền hàng</th>
@@ -324,11 +331,11 @@ onMounted(fetchOrder);
                   </td>
                 </tr>
               </tbody>
-            </table>
+            </AdminTable>
           </div>
         </div>
-      </div>
-    </section>
+      </AdminPanelBody>
+    </AdminPanel>
   </div>
 </template>
 <style>

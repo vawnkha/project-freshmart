@@ -25,6 +25,13 @@ exports.findOne = async (req, res, next) => {
   }
 };
 
+exports.exportData = async (req, res, next) => {
+  try {
+    res.set('Cache-Control', 'no-store');
+    return res.send({ data: await getService().exportRows() });
+  } catch (error) { return next(error); }
+};
+
 exports.lock = async (req, res, next) => {
   try {
     const document = await getService().lock(req.params.id);

@@ -30,4 +30,5 @@ const aiLimiter = createLimiter({
 
 const dosageLimiter=createLimiter({windowMs:60000,limit:require('../config/dosage-calculator').requestsPerMinute,message:'Bạn đang tính hoặc tải dữ liệu quá nhanh. Vui lòng thử lại sau một phút.'});
 const subscriptionLimiter = createLimiter({ windowMs: 60000, limit: 120, message: "Bạn đang gửi yêu cầu đăng ký quá nhanh. Vui lòng thử lại sau một phút." });
-module.exports = { aiLimiter, authLimiter, publicWriteLimiter, dosageLimiter, subscriptionLimiter };
+const activationLimiter = createLimiter({ windowMs: 15 * 60 * 1000, limit: 10, message: 'Quá nhiều yêu cầu gửi lại kích hoạt. Vui lòng thử lại sau.' });
+module.exports = { aiLimiter, authLimiter, publicWriteLimiter, dosageLimiter, subscriptionLimiter, activationLimiter };

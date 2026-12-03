@@ -1,4 +1,14 @@
 <script setup>
+import AdminToolbar from '@/components/admin/common/AdminToolbar.vue';
+import AdminTableRegion from '@/components/admin/common/AdminTableRegion.vue';
+
+import AdminEmptyState from '@/components/admin/common/AdminEmptyState.vue';
+import AdminPageHeading from '@/components/admin/common/AdminPageHeading.vue';
+import AdminPanel from '@/components/admin/common/AdminPanel.vue';
+import AdminPanelBody from '@/components/admin/common/AdminPanelBody.vue';
+import AdminPanelHeader from '@/components/admin/common/AdminPanelHeader.vue';
+import AdminTable from '@/components/admin/common/AdminTable.vue';
+
 import { adminConfirm } from '@/services/admin-dialog.service';
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import AdminPagination from "@/components/admin/common/AdminPagination.vue";
@@ -77,32 +87,32 @@ onBeforeUnmount(() => { disposed = true;++version;++generation;controller?.abort
 </script>
 <template>
   <div class="admin-comment-page">
-    <div class="admin-page-title admin-page-title--stack"><h1>Bình luận bài viết</h1><p>Quản lý trao đổi của người dùng trong mục tin tức.</p></div>
-    <section class="admin-panel">
-      <div class="admin-panel__header admin-panel__header--flex"><div><strong>{{ total }} bình luận</strong></div><button type="button" class="admin-btn admin-btn--secondary" :disabled="loading || busy || !canRead" @click="load">Làm mới</button></div>
-      <div class="admin-panel__body">
-        <div class="admin-comment-filters">
+    <AdminPageHeading stacked title="Bình luận bài viết" description="Quản lý trao đổi của người dùng trong mục tin tức." />
+    <AdminPanel>
+      <AdminPanelHeader flex><div><strong>{{ total }} bình luận</strong></div><button type="button" class="admin-btn admin-btn--secondary" :disabled="loading || busy || !canRead" @click="load">Làm mới</button></AdminPanelHeader>
+      <AdminPanelBody>
+        <AdminToolbar class="admin-comment-filters" unstyled>
           <label>Tìm kiếm<input v-model="keyword" type="search" maxlength="100" class="admin-toolbar__input" placeholder="Nội dung, người đăng hoặc bài viết" :disabled="!canRead" /></label>
           <label>Bài viết<select v-model="articleId" class="admin-toolbar__select" :disabled="!canRead"><option value="">Tất cả bài viết</option><option v-for="article in articles" :key="normalizeId(article._id)" :value="normalizeId(article._id)">{{ article.title }}</option></select></label>
-        </div>
+        </AdminToolbar>
         <p v-if="articleError" role="alert">{{ articleError }} <button type="button" class="admin-btn admin-btn--secondary" @click="loadArticles">Tải lại bài viết</button></p>
         <p v-if="success" role="status">{{ success }}</p><p v-if="actionError" role="alert">{{ actionError }}</p>
         <p v-if="error" role="alert">{{ error }} <button v-if="canRead" type="button" class="admin-btn admin-btn--secondary" @click="load">Thử lại</button></p>
-        <p v-if="loading" role="status" class="admin-empty-state">Đang tải bình luận…</p>
-        <p v-else-if="!error && !items.length" class="admin-empty-state">Không có bình luận phù hợp.</p>
-        <div v-else-if="!error" class="admin-comment-table-wrap" :aria-busy="loading" role="region" aria-label="Danh sách bình luận" tabindex="0">
-          <table class="admin-table"><thead><tr><th>Người đăng</th><th>Bài viết</th><th>Nội dung</th><th>Thời gian</th><th v-if="canModerate">Thao tác</th></tr></thead><tbody>
+        <AdminEmptyState v-if="loading" role="status" as="p">Đang tải bình luận…</AdminEmptyState>
+        <AdminEmptyState v-else-if="!error && !items.length" as="p">Không có bình luận phù hợp.</AdminEmptyState>
+        <AdminTableRegion v-else-if="!error" class="admin-comment-table-wrap" :aria-busy="loading" role="region" aria-label="Danh sách bình luận" tabindex="0" unstyled>
+          <AdminTable><thead><tr><th>Người đăng</th><th>Bài viết</th><th>Nội dung</th><th>Thời gian</th><th v-if="canModerate">Thao tác</th></tr></thead><tbody>
             <tr v-for="comment in items" :key="comment._id">
               <td>{{ comment.author?.name || 'Người dùng' }}</td>
               <td><RouterLink v-if="comment.article && canEditNews" :to="{ name: 'admin-news-edit', params: { id: comment.article._id } }">{{ comment.article.title }}</RouterLink><span v-else>{{ comment.article?.title || 'Bài viết không còn tồn tại' }}</span></td>
               <td class="admin-comment-content">{{ comment.content }}</td><td><time :datetime="comment.created_at">{{ date(comment.created_at) }}</time></td>
               <td v-if="canModerate"><button type="button" class="admin-btn admin-btn--danger" :disabled="busy || loading" @click="remove(comment)">{{ busy ? 'Đang xử lý…' : 'Xóa' }}</button></td>
             </tr>
-          </tbody></table>
-        </div>
+          </tbody></AdminTable>
+        </AdminTableRegion>
         <AdminPagination v-if="!error && !loading" v-model="page" :total-items="total" :page-size="pageSize" @change="load" />
-      </div>
-    </section>
+      </AdminPanelBody>
+    </AdminPanel>
   </div>
 </template>
 <style scoped>

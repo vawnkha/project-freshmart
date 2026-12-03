@@ -1,4 +1,14 @@
 <script setup>
+import AdminEmptyState from '@/components/admin/common/AdminEmptyState.vue';
+import AdminPageHeading from '@/components/admin/common/AdminPageHeading.vue';
+import AdminPanel from '@/components/admin/common/AdminPanel.vue';
+import AdminPanelBody from '@/components/admin/common/AdminPanelBody.vue';
+import AdminPanelHeader from '@/components/admin/common/AdminPanelHeader.vue';
+import AdminStatRow from '@/components/admin/common/AdminStatRow.vue';
+import AdminTable from '@/components/admin/common/AdminTable.vue';
+import AdminTableRegion from '@/components/admin/common/AdminTableRegion.vue';
+import AdminToolbar from '@/components/admin/common/AdminToolbar.vue';
+
 import { adminAlert, adminConfirm } from '@/services/admin-dialog.service';
 import { computed, onMounted, reactive, ref, watch } from "vue";
 import { useSchemaForm } from "@/composables/useSchemaForm";
@@ -255,38 +265,25 @@ onMounted(fetchCategories);
 
 <template>
   <div class="admin-page">
-    <div class="admin-page-title admin-page-title--stack">
-      <h1>Danh mục tin tức</h1>
-      <p>Quản lý nhóm nội dung blog hiển thị trên website.</p>
-    </div>
+    <AdminPageHeading stacked title="Danh mục tin tức" description="Quản lý nhóm nội dung blog hiển thị trên website." />
 
-    <div class="admin-stat-row admin-stat-row--orders">
-      <div class="admin-stat-card">
-        <div class="admin-stat-card__label">Tổng danh mục</div>
-        <div class="admin-stat-card__value">{{ categories.length }}</div>
-      </div>
-      <div class="admin-stat-card">
-        <div class="admin-stat-card__label">Đang hoạt động</div>
-        <div class="admin-stat-card__value">{{ activeCount }}</div>
-      </div>
-      <div class="admin-stat-card">
-        <div class="admin-stat-card__label">Ngưng hoạt động</div>
-        <div class="admin-stat-card__value">{{ inactiveCount }}</div>
-      </div>
-    </div>
+    <AdminStatRow class="admin-stat-row--orders" :items="[
+        { label: 'Tổng danh mục', value: categories.length },
+        { label: 'Đang hoạt động', value: activeCount },
+        { label: 'Ngưng hoạt động', value: inactiveCount },
+      ]" />
 
-    <section class="admin-panel">
-      <div class="admin-panel__header admin-panel__header--flex">
-        <div>
-          <div class="admin-panel__header-title">Danh sách danh mục bài viết</div>
-        </div>
-        <button type="button" class="admin-btn admin-btn--primary" @click="openCreateModal">
+    <AdminPanel>
+      <AdminPanelHeader flex title="Danh sách danh mục bài viết">
+        <template #actions>
+          <button type="button" class="admin-btn admin-btn--primary" @click="openCreateModal">
           Thêm danh mục
         </button>
-      </div>
+        </template>
+      </AdminPanelHeader>
 
-      <div class="admin-panel__body">
-        <div class="row admin-toolbar">
+      <AdminPanelBody>
+        <AdminToolbar class="row">
           <div class="col-md-8">
             <input
               v-model="keyword"
@@ -302,14 +299,14 @@ onMounted(fetchCategories);
               <option value="inactive">Ngưng hoạt động</option>
             </select>
           </div>
-        </div>
+        </AdminToolbar>
 
-        <div v-if="loading" class="admin-empty-state">Đang tải danh mục tin tức...</div>
-        <div v-else-if="!filteredCategories.length" class="admin-empty-state">
+        <AdminEmptyState v-if="loading">Đang tải danh mục tin tức...</AdminEmptyState>
+        <AdminEmptyState v-else-if="!filteredCategories.length">
           Chưa có danh mục phù hợp.
-        </div>
-        <div v-else class="table-responsive">
-          <table class="admin-table admin-table--orders">
+        </AdminEmptyState>
+        <AdminTableRegion v-else>
+          <AdminTable class="admin-table--orders">
             <thead>
               <tr>
                 <th>Tên danh mục</th>
@@ -345,16 +342,16 @@ onMounted(fetchCategories);
                 </td>
               </tr>
             </tbody>
-          </table>
-        </div>
+          </AdminTable>
+        </AdminTableRegion>
 
         <AdminPagination
           v-model="currentPage"
           :total-items="filteredCategories.length"
           :page-size="pageSize"
         />
-      </div>
-    </section>
+      </AdminPanelBody>
+    </AdminPanel>
 
     <div v-if="showModal" class="admin-modal-mask" @click.self="closeModal">
       <div class="admin-modal">

@@ -192,6 +192,7 @@ class InventoryService {
             options.now || new Date(),
           ),
         },
+        ...(options.excludeBatchIds?.length ? [{ $match: { _id: { $nin: options.excludeBatchIds } } }] : []),
         {
           $addFields: {
             fefoExpiry: {

@@ -1,4 +1,14 @@
 <script setup>
+import AdminEmptyState from '@/components/admin/common/AdminEmptyState.vue';
+import AdminPageHeading from '@/components/admin/common/AdminPageHeading.vue';
+import AdminPanel from '@/components/admin/common/AdminPanel.vue';
+import AdminPanelBody from '@/components/admin/common/AdminPanelBody.vue';
+import AdminPanelHeader from '@/components/admin/common/AdminPanelHeader.vue';
+import AdminStatRow from '@/components/admin/common/AdminStatRow.vue';
+import AdminTable from '@/components/admin/common/AdminTable.vue';
+import AdminTableRegion from '@/components/admin/common/AdminTableRegion.vue';
+import AdminToolbar from '@/components/admin/common/AdminToolbar.vue';
+
 import { adminAlert, adminConfirm } from '@/services/admin-dialog.service';
 import { normalizeId } from "@/utils/id.util";
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from "vue";
@@ -6,7 +16,11 @@ import { useRoute } from "vue-router";
 import inventoryBatchService from "@/services/inventory-batch.service";
 import inventoryItemService from "@/services/inventory-item.service";
 import AdminPagination from "@/components/admin/common/AdminPagination.vue";
+import AdminExportButton from "@/components/admin/common/AdminExportButton.vue";
 import { effectiveBatchStatus } from "@/utils/batch-availability.util";
+import InventoryProductIdentity from '@/components/admin/inventory/InventoryProductIdentity.vue';
+import InventorySearchFilter from '@/components/admin/inventory/InventorySearchFilter.vue';
+import { inventoryProductIdentity, inventoryProductLabel, inventoryBatchNumber } from '@/utils/inventory-display.util';
 
 const route = useRoute();
 const batches = ref([]);
@@ -35,8 +49,8 @@ const filteredBatches = computed(() => {
       !q ||
       [
         item.batchNumber,
-        item.itemCode,
-        item.itemName,
+        inventoryProductIdentity(item, inventoryItems.value).code,
+        inventoryProductIdentity(item, inventoryItems.value).name,
         item.warehouseLocation,
         item.note,
       ]
@@ -97,14 +111,14 @@ function statusText(status) {
 }
 
 function itemOptionLabel(item) {
-  return [item.itemCode, item.itemName].filter(Boolean).join(" - ") || getId(item);
+  return inventoryProductLabel(item);
 }
 
 function selectedInventoryItemLabel() {
   const item = inventoryItems.value.find(
     (entry) => getId(entry) === filters.inventoryItemId,
   );
-  return item ? itemOptionLabel(item) : filters.inventoryItemId;
+  return item ? itemOptionLabel(item) : 'Sản phẩm đã chọn';
 }
 
 function statusClass(status) {
@@ -209,52 +223,30 @@ onUnmounted(() => clearInterval(expiryTimer));
 
 <template>
   <div class="admin-page">
-    <div class="admin-page-title admin-page-title--stack">
-      <h1>Lô hàng</h1>
-      <p>Theo dõi batch theo FEFO, hạn dùng và trạng thái khóa/mở khóa.</p>
-    </div>
+    <AdminPageHeading stacked title="Lô hàng" description="Theo dõi batch theo FEFO, hạn dùng và trạng thái khóa/mở khóa." />
 
-    <div class="admin-stat-row admin-stat-row--orders">
-      <div class="admin-stat-card">
-        <div class="admin-stat-card__label">Tổng lô</div>
-        <div class="admin-stat-card__value">{{ filteredBatches.length }}</div>
-      </div>
-      <div class="admin-stat-card">
-        <div class="admin-stat-card__label">Có sẵn</div>
-        <div class="admin-stat-card__value">{{ availableCount }}</div>
-      </div>
-      <div class="admin-stat-card">
-        <div class="admin-stat-card__label">Đang khóa</div>
-        <div class="admin-stat-card__value">{{ lockedCount }}</div>
-      </div>
-      <div class="admin-stat-card">
-        <div class="admin-stat-card__label">Tổng SL</div>
-        <div class="admin-stat-card__value">{{ totalQuantity }}</div>
-      </div>
-    </div>
+    <AdminStatRow class="admin-stat-row--orders" :items="[
+        { label: 'Tổng lô', value: filteredBatches.length },
+        { label: 'Có sẵn', value: availableCount },
+        { label: 'Đang khóa', value: lockedCount },
+        { label: 'Tổng SL', value: totalQuantity },
+      ]" />
 
-    <section class="admin-panel">
-      <div class="admin-panel__header admin-panel__header--flex">
-        <div>
-          <div class="admin-panel__header-title">Danh sách lô hàng</div>
+    <AdminPanel>
+      <AdminPanelHeader flex title="Danh sách lô hàng">
+        <template #actions>
+          <div class="admin-action-stack admin-action-stack--row">
+          <AdminExportButton mode="batches" :rows="filteredBatches" :disabled="loading || itemLoading || !!actionLoadingId" />
+          <button class="admin-btn admin-btn--secondary" @click="fetchBatches">Làm mới</button>
         </div>
-        <button class="admin-btn admin-btn--secondary" @click="fetchBatches">
-          Làm mới
-        </button>
-      </div>
+        </template>
+      </AdminPanelHeader>
 
-      <div class="admin-panel__body">
-        <div class="row admin-toolbar">
-          <div class="col-md-5">
-            <input
-              v-model="filters.keyword"
-              type="text"
-              class="admin-toolbar__input"
-              placeholder="Tìm mã lô, mã hàng, tên hàng, vị trí"
-            />
-          </div>
-          <div class="col-md-3">
-            <select v-model="filters.status" class="admin-toolbar__select">
+      <AdminPanelBody>
+        <AdminToolbar class="inventory-filter-toolbar">
+          <InventorySearchFilter v-model:keyword="filters.keyword" v-model:inventory-item-id="filters.inventoryItemId" :items="inventoryItems" :loading="itemLoading" placeholder="Tìm mã lô, tên/mã sản phẩm, vị trí hoặc chọn sản phẩm" />
+          <div>
+            <select v-model="filters.status" class="admin-toolbar__select" aria-label="Trạng thái lô hàng">
               <option value="">Tất cả trạng thái</option>
               <option value="available">Có sẵn</option>
               <option value="locked">Đang khóa</option>
@@ -263,39 +255,24 @@ onUnmounted(() => clearInterval(expiryTimer));
               <option value="unavailable">Không khả dụng</option>
             </select>
           </div>
-          <div class="col-md-4">
-            <select
-              v-model="filters.inventoryItemId"
-              class="admin-toolbar__select"
-              :disabled="itemLoading"
-            >
-              <option value="">Tất cả hàng kho</option>
-              <option
-                v-for="item in inventoryItems"
-                :key="getId(item)"
-                :value="getId(item)"
-              >
-                {{ itemOptionLabel(item) }}
-              </option>
-            </select>
-          </div>
-        </div>
+        </AdminToolbar>
 
         <div v-if="filters.inventoryItemId" class="inventory-filter-chip">
-          Đang lọc hàng kho: <strong>{{ selectedInventoryItemLabel() }}</strong>
+          <span>Đang lọc sản phẩm: <strong>{{ selectedInventoryItemLabel() }}</strong></span>
+          <button type="button" class="inventory-filter-chip__clear" aria-label="Bỏ lọc sản phẩm" @click="filters.inventoryItemId = ''">×</button>
         </div>
 
-        <div v-if="loading" class="admin-empty-state">Đang tải lô hàng...</div>
-        <div v-else-if="!filteredBatches.length" class="admin-empty-state">
+        <AdminEmptyState v-if="loading">Đang tải lô hàng...</AdminEmptyState>
+        <AdminEmptyState v-else-if="!filteredBatches.length">
           Chưa có lô hàng phù hợp
-        </div>
+        </AdminEmptyState>
 
-        <div v-else class="table-responsive">
-          <table class="admin-table admin-table--orders">
+        <AdminTableRegion v-else>
+          <AdminTable class="admin-table--orders">
             <thead>
               <tr>
-                <th>Lô</th>
-                <th>Hàng kho</th>
+                <th>Số lô</th>
+                <th>Sản phẩm</th>
                 <th>Số lượng</th>
                 <th>Giá nhập</th>
                 <th>Hạn dùng</th>
@@ -308,13 +285,10 @@ onUnmounted(() => clearInterval(expiryTimer));
             <tbody>
               <tr v-for="item in paginatedBatches" :key="getId(item)">
                 <td>
-                  <strong>{{ item.batchNumber || getId(item) }}</strong>
-                  <div class="inventory-sub">ID: {{ getId(item) }}</div>
+                  <strong>{{ inventoryBatchNumber(item) }}</strong>
                 </td>
                 <td>
-                  <strong>{{ item.itemCode || "---" }}</strong>
-                  <div class="inventory-sub">{{ item.itemName || "---" }}</div>
-                  <div class="inventory-sub">Item: {{ normalizeId(item.inventoryItemId) || "---" }}</div>
+                  <InventoryProductIdentity :record="item" :inventory-items="inventoryItems" />
                 </td>
                 <td>{{ item.quantity || 0 }} {{ item.unit || "" }}</td>
                 <td>{{ formatPrice(item.importPrice) }}</td>
@@ -348,16 +322,16 @@ onUnmounted(() => clearInterval(expiryTimer));
                 </td>
               </tr>
             </tbody>
-          </table>
+          </AdminTable>
 
           <AdminPagination
             v-model="currentPage"
             :total-items="filteredBatches.length"
             :page-size="pageSize"
           />
-        </div>
-      </div>
-    </section>
+        </AdminTableRegion>
+      </AdminPanelBody>
+    </AdminPanel>
   </div>
 </template>
 
@@ -370,6 +344,11 @@ onUnmounted(() => clearInterval(expiryTimer));
 }
 
 .inventory-filter-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  overflow-wrap: anywhere;
   background: #eef6ff;
   border: 1px solid #cfe5ff;
   border-radius: 6px;

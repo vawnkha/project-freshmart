@@ -25,9 +25,3 @@ logs/
 __screenshots__/
 playwright-report/
 test-results/
-
-# Development scripts and tests are ignored by the root .gitignore
-
-# Configuration templates are safe to version
-.env.example
-

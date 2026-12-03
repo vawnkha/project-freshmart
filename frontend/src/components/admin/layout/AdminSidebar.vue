@@ -284,40 +284,11 @@ function toggleGroup(key) {
 }
 
 function syncOpenGroupsByRoute() {
-  openGroups.value.catalog = [
-    "admin-categories",
-    "admin-category-create",
-    "admin-category-edit",
-    "admin-brands",
-    "admin-manufacturers",
-    "admin-suppliers",
-  ].includes(route.name);
-
-  openGroups.value.products = [
-    "admin-products",
-    "admin-product-create",
-    "admin-product-edit",
-  ].includes(route.name);
-
-  openGroups.value.inventory = [
-    "admin-inventory-items",
-    "admin-inventory-batches",
-    "admin-inventory-summaries",
-    "admin-inventory-transactions",
-    "admin-purchase-orders",
-    "admin-purchase-order-create",
-    "admin-purchase-order-detail",
-  ].includes(route.name);
-
-  openGroups.value.discounts = menus.some((item) => item.key === "discounts" && isActive(item));
-
-  openGroups.value.content = [
-    "admin-news-categories",
-    "admin-news",
-    "admin-news-create",
-    "admin-news-edit",
-    "admin-banners",
-  ].includes(route.name);
+  for (const item of menus) {
+    if (item.children) {
+      openGroups.value[item.key] = isActive(item) || item.children.some(isChildActive);
+    }
+  }
 }
 
 async function handleLogout() {
@@ -340,7 +311,7 @@ watch(
 
 <template>
   <aside class="admin-sidebar">
-    <div class="admin-sidebar__brand">Fresh Mart</div>
+    <div class="admin-sidebar__brand">FRESH MART</div>
 
     <div class="admin-sidebar__profile">
       <img :src="avatar" class="admin-sidebar__avatar" />

@@ -114,10 +114,7 @@ onMounted(() => load(applied));
           {{ label }}
         </button>
       </div>
-      <span class="fm-timezone"
-        ><i class="fa-regular fa-clock" aria-hidden="true"></i> Giờ Việt Nam ·
-        UTC+7</span
-      >
+      
       <form
         v-if="preset === 'custom'"
         class="fm-custom"

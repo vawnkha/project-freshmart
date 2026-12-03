@@ -16,5 +16,6 @@ export default {
   adminDetail: id => data(admin.get(`/${id}`)),
   adminSummary: () => data(admin.get('/summary')),
   adminRuns: params => data(admin.get('/runs', { params })),
+  adminCheck: id => data(admin.post(`/runs/${id}/check`, {})),
   adminRunAction: (id, action, reason) => data(admin.post(`/runs/${id}/${action}`, { reason })),
 };

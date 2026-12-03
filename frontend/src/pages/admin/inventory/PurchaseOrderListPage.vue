@@ -1,4 +1,14 @@
 <script setup>
+import AdminEmptyState from '@/components/admin/common/AdminEmptyState.vue';
+import AdminPageHeading from '@/components/admin/common/AdminPageHeading.vue';
+import AdminPanel from '@/components/admin/common/AdminPanel.vue';
+import AdminPanelBody from '@/components/admin/common/AdminPanelBody.vue';
+import AdminPanelHeader from '@/components/admin/common/AdminPanelHeader.vue';
+import AdminStatRow from '@/components/admin/common/AdminStatRow.vue';
+import AdminTable from '@/components/admin/common/AdminTable.vue';
+import AdminTableRegion from '@/components/admin/common/AdminTableRegion.vue';
+import AdminToolbar from '@/components/admin/common/AdminToolbar.vue';
+
 import { adminAlert, adminConfirm } from '@/services/admin-dialog.service';
 import { normalizeId } from "@/utils/id.util";
 import { computed, onMounted, reactive, ref, watch } from "vue";
@@ -167,36 +177,19 @@ onMounted(fetchData);
 
 <template>
   <div class="admin-page">
-    <div class="admin-page-title admin-page-title--stack">
-      <h1>Phiếu nhập kho</h1>
-      <p>Quản lý phiếu nhập, xác nhận nhập kho và theo dõi tổng tiền nhập.</p>
-    </div>
+    <AdminPageHeading stacked title="Phiếu nhập kho" description="Quản lý phiếu nhập, xác nhận nhập kho và theo dõi tổng tiền nhập." />
 
-    <div class="admin-stat-row admin-stat-row--orders">
-      <div class="admin-stat-card">
-        <div class="admin-stat-card__label">Tổng phiếu</div>
-        <div class="admin-stat-card__value">{{ filteredOrders.length }}</div>
-      </div>
-      <div class="admin-stat-card">
-        <div class="admin-stat-card__label">Nháp</div>
-        <div class="admin-stat-card__value">{{ draftCount }}</div>
-      </div>
-      <div class="admin-stat-card">
-        <div class="admin-stat-card__label">Đã nhập</div>
-        <div class="admin-stat-card__value">{{ importedCount }}</div>
-      </div>
-      <div class="admin-stat-card">
-        <div class="admin-stat-card__label">Tổng tiền</div>
-        <div class="admin-stat-card__value">{{ formatPrice(totalAmount) }}</div>
-      </div>
-    </div>
+    <AdminStatRow class="admin-stat-row--orders" :items="[
+        { label: 'Tổng phiếu', value: filteredOrders.length },
+        { label: 'Nháp', value: draftCount },
+        { label: 'Đã nhập', value: importedCount },
+        { label: 'Tổng tiền', value: formatPrice(totalAmount) },
+      ]" />
 
-    <section class="admin-panel">
-      <div class="admin-panel__header admin-panel__header--flex">
-        <div>
-          <div class="admin-panel__header-title">Danh sách phiếu nhập</div>
-        </div>
-        <div class="purchase-order-actions">
+    <AdminPanel>
+      <AdminPanelHeader flex title="Danh sách phiếu nhập">
+        <template #actions>
+          <div class="purchase-order-actions">
           <button class="admin-btn admin-btn--secondary" @click="fetchData">
             Làm mới
           </button>
@@ -208,10 +201,11 @@ onMounted(fetchData);
             Tạo phiếu nhập
           </button>
         </div>
-      </div>
+        </template>
+      </AdminPanelHeader>
 
-      <div class="admin-panel__body">
-        <div class="row admin-toolbar">
+      <AdminPanelBody>
+        <AdminToolbar class="row">
           <div class="col-md-5 col-lg-5">
             <input
               v-model="filters.keyword"
@@ -236,15 +230,15 @@ onMounted(fetchData);
               </option>
             </select>
           </div>
-        </div>
+        </AdminToolbar>
 
-        <div v-if="loading" class="admin-empty-state">Đang tải phiếu nhập...</div>
-        <div v-else-if="!filteredOrders.length" class="admin-empty-state">
+        <AdminEmptyState v-if="loading">Đang tải phiếu nhập...</AdminEmptyState>
+        <AdminEmptyState v-else-if="!filteredOrders.length">
           Chưa có phiếu nhập phù hợp
-        </div>
+        </AdminEmptyState>
 
-        <div v-else class="table-responsive">
-          <table class="admin-table admin-table--orders">
+        <AdminTableRegion v-else>
+          <AdminTable class="admin-table--orders">
             <thead>
               <tr>
                 <th>Mã phiếu</th>
@@ -252,6 +246,7 @@ onMounted(fetchData);
                 <th>Số dòng</th>
                 <th>Tổng tiền</th>
                 <th>Trạng thái</th>
+                <th>Người lập phiếu</th>
                 <th>Ngày tạo</th>
                 <th></th>
               </tr>
@@ -270,6 +265,7 @@ onMounted(fetchData);
                     {{ statusText(item.status) }}
                   </span>
                 </td>
+                <td>{{ item.createdByName || "Không xác định" }}</td>
                 <td>{{ formatDate(item.createdAt) }}</td>
                 <td>
                   <div class="admin-action-stack admin-action-stack--row">
@@ -304,16 +300,16 @@ onMounted(fetchData);
                 </td>
               </tr>
             </tbody>
-          </table>
+          </AdminTable>
 
           <AdminPagination
             v-model="currentPage"
             :total-items="filteredOrders.length"
             :page-size="pageSize"
           />
-        </div>
-      </div>
-    </section>
+        </AdminTableRegion>
+      </AdminPanelBody>
+    </AdminPanel>
   </div>
 </template>
 

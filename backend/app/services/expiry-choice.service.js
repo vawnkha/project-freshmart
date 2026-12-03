@@ -10,6 +10,30 @@ class ExpiryChoiceService {
     this.db = client.db();
     this.discounts = new (require('./discount.service'))(client);
   }
+
+  // Recurring demand never consumes a batch with a live expiry promotion,
+  // even when only part of that batch was assigned a promotional quota.
+  async recurringAllocation(product, quantity, inventory, { session, now = new Date(), reserved, expiryChoice } = {}) {
+    const batches = await this.db.collection('inventory_batches').find(buildAvailableBatchFefoFilter(product.inventoryItemId, now), { session }).project({ _id: 1 }).toArray();
+    const candidates = await this.db.collection('discounts').find({ scope: 'batch', status: 'active', batchId: { $in: batches.map(row => row._id) } }, { session }).toArray();
+    const excluded = [];
+    for (const discount of candidates) if (await this.discounts.getBatchOffer(discount, { session, now })) excluded.push(discount.batchId);
+    if (expiryChoice) {
+      // Read-only compatibility for existing subscriptions; new requests do
+      // not accept expiryChoice. Never weaken a historical expiry promise.
+      const choice = normalizeChoice(expiryChoice);
+      if (choice.group === 'promotion') throw new ApiError(409, 'Đăng ký cũ gắn ưu đãi theo lô cần được rà soát trước khi xử lý.', 'SUBSCRIPTION_LEGACY_PROMOTION');
+      const group = (await this.groups(product, { session, now })).find(row => choiceKey(product._id, row.choice) === choiceKey(product._id, choice));
+      if (!group) return { ok: false, allocation: [], availableQuantity: 0 };
+      group.lots = group.lots.filter(row => !excluded.some(id => String(id) === String(row.batch._id))
+        && (choice.group !== 'long' || classifyExpiry(row.batch.expiryDate, now).daysRemaining >= choice.minRemainingDays));
+      group.choice = choice;
+      const quote = this.quoteGroup(product, group, quantity, { reserved });
+      return { ok: quote.canFulfill, allocation: quote.allocations, availableQuantity: quote.availableQuantity, quote };
+    }
+    const result = await inventory.getAvailableBatchesFEFO(product.inventoryItemId, quantity, { session, now, reserved, excludeBatchIds: excluded });
+    return { ...result, availableQuantity: result.allocation.reduce((sum, row) => sum + row.quantity, 0) };
+  }
   async groups(product, { session, now = new Date() } = {}) {
     if (!product || product.status !== 'active' || !toObjectId(product.inventoryItemId)) return [];
     const item = await this.db.collection('inventory_items').findOne({ _id: toObjectId(product.inventoryItemId) }, { session });

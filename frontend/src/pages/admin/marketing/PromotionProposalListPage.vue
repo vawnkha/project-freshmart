@@ -1,4 +1,13 @@
 <script setup>
+import AdminEmptyState from '@/components/admin/common/AdminEmptyState.vue';
+import AdminPageHeading from '@/components/admin/common/AdminPageHeading.vue';
+import AdminPanel from '@/components/admin/common/AdminPanel.vue';
+import AdminPanelBody from '@/components/admin/common/AdminPanelBody.vue';
+import AdminPanelHeader from '@/components/admin/common/AdminPanelHeader.vue';
+import AdminTable from '@/components/admin/common/AdminTable.vue';
+import AdminTableRegion from '@/components/admin/common/AdminTableRegion.vue';
+import AdminToolbar from '@/components/admin/common/AdminToolbar.vue';
+
 import { nextTick, onBeforeUnmount, onMounted, reactive, ref } from "vue";
 import expiryService from "@/services/expiry.service";
 import AdminPagination from "@/components/admin/common/AdminPagination.vue";
@@ -50,16 +59,16 @@ onBeforeUnmount(() => { ++version; });
 </script>
 <template>
   <div class="admin-workflow-page">
-    <div class="admin-page-title admin-page-title--stack">
-      <RouterLink to="/admin/discounts">← Mã giảm giá</RouterLink>
+    <AdminPageHeading stacked>
+      
       <h1>Đề xuất giảm giá theo lô</h1>
-    </div>
+    </AdminPageHeading>
 
     <p v-if="message" role="status">{{ message }}</p>
-    <section class="admin-panel" aria-labelledby="proposal-list-heading">
-      <h2 id="proposal-list-heading" class="admin-panel__header">Danh sách đề xuất</h2>
-      <div class="admin-panel__body">
-        <div class="admin-toolbar proposal-status-filter">
+    <AdminPanel aria-labelledby="proposal-list-heading">
+      <AdminPanelHeader id="proposal-list-heading" as="h2">Danh sách đề xuất</AdminPanelHeader>
+      <AdminPanelBody>
+        <AdminToolbar class="proposal-status-filter">
           <label class="admin-form__field">
             Trạng thái
             <select v-model="status" class="admin-toolbar__select" :disabled="busy" @change="page = 1; load()">
@@ -67,15 +76,15 @@ onBeforeUnmount(() => { ++version; });
               <option v-for="(label, key) in proposalLabels" :key="key" :value="key">{{ label }}</option>
             </select>
           </label>
-        </div>
+        </AdminToolbar>
         <div v-if="error && !selected" class="admin-action-row" role="alert">
           <span>{{ error }}</span>
           <button type="button" class="admin-btn admin-btn--secondary" @click="load">Thử tải lại</button>
         </div>
-        <p v-else-if="loading" class="admin-empty-state" role="status">Đang tải đề xuất…</p>
-        <p v-else-if="!rows.length" class="admin-empty-state">Chưa có đề xuất phù hợp.</p>
-        <div v-else class="table-responsive" role="region" tabindex="0" aria-label="Bảng đề xuất giảm giá, có thể cuộn ngang">
-          <table class="admin-table">
+        <AdminEmptyState v-else-if="loading"  role="status" as="p">Đang tải đề xuất…</AdminEmptyState>
+        <AdminEmptyState v-else-if="!rows.length" as="p">Chưa có đề xuất phù hợp.</AdminEmptyState>
+        <AdminTableRegion v-else  role="region" tabindex="0" aria-label="Bảng đề xuất giảm giá, có thể cuộn ngang">
+          <AdminTable>
             <thead>
               <tr>
                 <th scope="col">Sản phẩm / lô</th>
@@ -100,23 +109,23 @@ onBeforeUnmount(() => { ++version; });
                 <td><button type="button" class="admin-btn admin-btn--secondary proposal-row-action" :disabled="busy" @click="select(row, $event)">Xem / xử lý</button></td>
               </tr>
             </tbody>
-          </table>
-        </div>
+          </AdminTable>
+        </AdminTableRegion>
         <AdminPagination v-model="page" :total-items="total" :page-size="12" @change="load" />
-      </div>
-    </section>
+      </AdminPanelBody>
+    </AdminPanel>
 
-    <section v-if="selected" class="admin-panel proposal-review" aria-labelledby="review-heading" :aria-busy="busy">
-      <header class="admin-panel__header admin-panel__header--flex">
+    <AdminPanel v-if="selected" class="proposal-review" aria-labelledby="review-heading" :aria-busy="busy">
+      <AdminPanelHeader as="header" flex>
         <h2 id="review-heading" ref="reviewHeading" tabindex="-1">
           {{ selected.product?.name }} · Lô {{ selected.batch?.batchNumber }}
         </h2>
         <div class="admin-action-row">
           <button type="button" class="admin-btn admin-btn--secondary" :disabled="busy" @click="closeReview">Đóng chi tiết</button>
         </div>
-      </header>
+      </AdminPanelHeader>
 
-      <div class="admin-panel__body admin-form--stacked">
+      <AdminPanelBody class="admin-form--stacked">
         <dl class="admin-form__fields proposal-facts">
           <div class="admin-detail-card"><dt>Trạng thái</dt><dd>{{ proposalLabels[selected.status] }}</dd></div>
           <div class="admin-detail-card"><dt>Tồn hiện tại</dt><dd>{{ selected.batch?.quantity }} {{ selected.batch?.unit }}</dd></div>
@@ -184,8 +193,8 @@ onBeforeUnmount(() => { ++version; });
             </button>
           </div>
         </div>
-      </div>
-    </section>
+      </AdminPanelBody>
+    </AdminPanel>
   </div>
 </template>
 

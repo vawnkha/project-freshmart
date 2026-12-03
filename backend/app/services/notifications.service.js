@@ -61,7 +61,7 @@ class NotificationsService {
     }
     let result;
     try {
-      result = await this.deletion.withReferences([{ collection: "contacts", id: document.data?.contactId }],
+      result = await this.deletion.withReferences([{ collection: "contacts", id: document.data?.contactId }, ...require('../utils/user-reference.util').userReferences(document).map(id => ({ collection: 'users', id }))],
         (session) => this.Notification.insertOne(document, { session }));
     } catch (error) {
       if (error.code === 11000 && document.outbox_event_id) {
@@ -81,10 +81,12 @@ class NotificationsService {
   // shared with administrators; customer APIs always scope data.userId.
   async createOnce(payload, deduplicationKey, { session, emitAdmin = true } = {}) {
     const document = this.extractNotificationData(payload);
+    return this.deletion.withReferences(require('../utils/user-reference.util').userReferences(document).map(id => ({ collection: 'users', id })), async session => {
     await this.Notification.updateOne({ deduplicationKey }, { $setOnInsert: { ...document, deduplicationKey } }, { upsert: true, session });
     const notification = await this.Notification.findOne({ deduplicationKey }, { session });
     if (emitAdmin) await this.outbox.enqueue("notification.subscription", { notificationId: String(notification._id) }, { session, idempotencyKey: `notification-socket:${deduplicationKey}` });
     return notification;
+    }, { session });
   }
 
   customerFilter(userId, extra = {}) {

@@ -14,6 +14,7 @@ const canManageInventory =
 router.use(authMiddleware, canManageInventory);
 
 router.get("/", validate({ query: batchQuerySchema }), inventoryBatches.findAll);
+router.get("/export", authMiddleware.authorizePermissions("admin:access"), inventoryBatches.exportData);
 router.patch(
   "/:id/lock",
   validate({ params: inventoryBatchIdParamSchema }),

@@ -7,6 +7,9 @@ const {
 const { notifyAdmin } = require("../utils/notify-admin.util");
 const { decryptOutboxPayload } = require("../utils/outbox-crypto.util");
 const { ObjectId } = require("mongodb");
+const crypto = require('crypto');
+const { authenticationUserId } = require('../utils/activation.util');
+const AUTH_MAIL_TYPES = new Set(['mail.activation','mail.reset-password']);
 
 function messageId(event) {
   return `<outbox-${event._id}@fresh-mart.local>`;
@@ -14,12 +17,24 @@ function messageId(event) {
 
 async function handleEvent(client, event) {
   const options = { messageId: messageId(event) };
+  if (AUTH_MAIL_TYPES.has(event.type)) {
+    const id = authenticationUserId(event), activation = event.type === 'mail.activation';
+    if (!id || event.subjectDeletedAt) return { skipReason: 'authentication_subject_unavailable' };
+    const current = await client.db().collection('outbox_events').findOne({ _id: event._id, status: 'processing', subjectDeletedAt: { $exists: false } });
+    if (!current) return { skipReason: 'authentication_not_claimed' };
+    const payload = decryptOutboxPayload(current.payload), link = new URL(activation ? payload.activationLink : payload.resetLink);
+    const token = activation ? link.searchParams.get('token') || '' : link.pathname.split('/').at(-1);
+    const hash = crypto.createHash('sha256').update(token).digest('hex');
+    const user = await client.db().collection('users').findOne({ _id: new ObjectId(id), status: activation ? 'pending' : 'active',
+      [activation ? 'activation_token' : 'resetToken']: hash, [activation ? 'activation_token_expires' : 'resetTokenExpiresAt']: { $gt: new Date() } });
+    const validPath = activation ? link.pathname.endsWith('/activate/' + id) : link.pathname.endsWith(`/reset-password/${id}/${token}`);
+    if (!user || payload.to !== user.email || !validPath)
+      return { skipReason: 'authentication_expired_or_superseded' };
+    // Resend/delete cannot rotate this token while its event is processing.
+    return activation ? sendActivationEmail({ ...payload, ...options }) : sendResetPasswordEmail({ ...payload, ...options });
+  }
   const payload = decryptOutboxPayload(event.payload);
   switch (event.type) {
-    case "mail.activation":
-      return sendActivationEmail({ ...payload, ...options });
-    case "mail.reset-password":
-      return sendResetPasswordEmail({ ...payload, ...options });
     case "mail.contact-reply":
       return sendContactReplyEmail({ ...payload, ...options });
     case "mail.invoice": {
@@ -84,14 +99,15 @@ function startOutboxWorker(client, options = {}) {
       );
       if (!event) return;
 
-      await handleEvent(client, event);
+      const outcome = await handleEvent(client, event);
       await collection.updateOne(
-        { _id: event._id, status: "processing" },
+        { _id: event._id, status: "processing", ...(AUTH_MAIL_TYPES.has(event.type) ? { lockedAt: event.lockedAt } : {}) },
         {
           $set: {
             status: "processed",
             processedAt: new Date(),
             updatedAt: new Date(),
+            ...(AUTH_MAIL_TYPES.has(event.type) && outcome?.skipReason ? { skipReason: outcome.skipReason } : {}),
           },
           $unset: { lockedAt: "", lastError: "" },
         },
@@ -103,11 +119,11 @@ function startOutboxWorker(client, options = {}) {
           5000 * 2 ** Math.min(event.attempts, 8),
         );
         await collection.updateOne(
-          { _id: event._id },
+          { _id: event._id, ...(AUTH_MAIL_TYPES.has(event.type) ? { status: 'processing', lockedAt: event.lockedAt } : {}) },
           {
             $set: {
               status: "pending",
-              lastError: String(error.message || "Outbox handler failed").slice(
+              lastError: String(AUTH_MAIL_TYPES.has(event.type) ? 'Authentication email delivery failed; retry scheduled' : error.message || "Outbox handler failed").slice(
                 0,
                 500,
               ),

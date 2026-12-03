@@ -5,9 +5,6 @@ class InventoryItemRepository extends BaseRepository {
     super(client, "inventory_items");
   }
 
-  findByItemCode(itemCode) {
-    return this.findOne({ itemCode });
-  }
 }
 
 module.exports = InventoryItemRepository;

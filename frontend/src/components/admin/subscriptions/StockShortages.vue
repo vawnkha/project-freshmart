@@ -1,4 +1,6 @@
 <script setup>
+import AdminTable from '@/components/admin/common/AdminTable.vue';
+import AdminTableRegion from '@/components/admin/common/AdminTableRegion.vue';
 defineProps({ items: { type: Array, default: () => [] }, compact: Boolean });
 </script>
 <template>
@@ -11,17 +13,18 @@ defineProps({ items: { type: Array, default: () => [] }, compact: Boolean });
     </ul>
     <template v-else>
       <h3>Sản phẩm cần bổ sung cho kỳ giao</h3>
-      <div class="table-responsive">
-        <table class="admin-table">
+      <AdminTableRegion>
+        <AdminTable>
           <thead><tr><th>Sản phẩm</th><th>Cần giao</th><th>Tồn khả dụng</th><th>Cần nhập thêm</th></tr></thead>
           <tbody><tr v-for="item in items" :key="item.productId">
             <td>{{ item.name }}<small v-if="item.expiryLabel">{{ item.expiryLabel }}<template v-if="item.expiryChoice?.group === 'long'"> · Còn tối thiểu {{ item.expiryChoice.minRemainingDays }} ngày</template></small></td>
             <td>{{ item.requiredQuantity }} {{ item.unit }}</td><td>{{ item.availableQuantity }} {{ item.unit }}</td>
             <td><strong>{{ item.missingQuantity }} {{ item.unit }}</strong></td>
           </tr></tbody>
-        </table>
-      </div>
-      <p>Nhập hàng đủ điều kiện bán và đúng nhóm hạn sử dụng đã đăng ký để tiếp tục kỳ giao.</p>
+        </AdminTable>
+      </AdminTableRegion>
+      <p v-if="items.some(item => item.expiryChoice)">Bổ sung hàng đủ điều kiện bán và đáp ứng nhóm hạn sử dụng của đăng ký cũ để tiếp tục kỳ giao.</p>
+      <p v-else>Bổ sung đủ số lượng hàng thường đủ điều kiện bán để tiếp tục kỳ giao.</p>
     </template>
   </div>
 </template>

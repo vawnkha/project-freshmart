@@ -19,7 +19,8 @@ exports.paypalCreate = handler((_service, req) => new PaypalCheckoutService(Mong
 exports.adminList = handler((service, req) => service.list(req.user.id, req.query, { admin: true }));
 exports.adminDetail = handler((service, req) => service.detail(req.params.id, req.user.id, { admin: true }));
 exports.summary = handler(service => service.summary());
-exports.adminAction = handler(async (service, req) => { await service.adminRunAction(req.params.id, req.params.action, req.body.reason, req.user.id); return { ok: true }; });
+exports.adminCheck = handler((service, req) => service.checkRun(req.params.id, req.user.id));
+exports.adminAction = handler((service, req) => service.adminRunAction(req.params.id, req.params.action, req.body.reason, req.user.id));
 exports.adminRuns = handler(async (service, req) => {
   const filter = req.query.runStatus ? { status: req.query.runStatus } : {};
   const [items, total] = await Promise.all([

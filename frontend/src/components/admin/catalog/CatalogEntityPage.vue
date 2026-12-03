@@ -1,4 +1,14 @@
 <script setup>
+import AdminEmptyState from '@/components/admin/common/AdminEmptyState.vue';
+import AdminPageHeading from '@/components/admin/common/AdminPageHeading.vue';
+import AdminPanel from '@/components/admin/common/AdminPanel.vue';
+import AdminPanelBody from '@/components/admin/common/AdminPanelBody.vue';
+import AdminPanelHeader from '@/components/admin/common/AdminPanelHeader.vue';
+import AdminStatRow from '@/components/admin/common/AdminStatRow.vue';
+import AdminTable from '@/components/admin/common/AdminTable.vue';
+import AdminTableRegion from '@/components/admin/common/AdminTableRegion.vue';
+import AdminToolbar from '@/components/admin/common/AdminToolbar.vue';
+
 import { adminAlert, adminConfirm } from '@/services/admin-dialog.service';
 import { computed, onMounted, reactive, ref, watch } from "vue";
 import { useSchemaForm } from "@/composables/useSchemaForm";
@@ -394,39 +404,19 @@ onMounted(fetchItems);
 
 <template>
   <div class="admin-page catalog-page">
-    <div class="admin-page-title admin-page-title--stack">
-      <h1>{{ title }}</h1>
-      <p>{{ subtitle }}</p>
-    </div>
+    <AdminPageHeading stacked :title="(title)" :description="(subtitle)" />
 
-    <div class="admin-stat-row admin-stat-row--categories">
-      <div class="admin-stat-card">
-        <div class="admin-stat-card__label">Tổng số</div>
-        <div class="admin-stat-card__value">{{ items.length }}</div>
-      </div>
-      <div class="admin-stat-card">
-        <div class="admin-stat-card__label">Đang lọc</div>
-        <div class="admin-stat-card__value">{{ filteredItems.length }}</div>
-      </div>
-      <div class="admin-stat-card">
-        <div class="admin-stat-card__label">Đang hoạt động</div>
-        <div class="admin-stat-card__value">{{ activeCount }}</div>
-      </div>
-      <div class="admin-stat-card">
-        <div class="admin-stat-card__label">Ngừng hoạt động</div>
-        <div class="admin-stat-card__value">{{ inactiveCount }}</div>
-      </div>
-    </div>
+    <AdminStatRow class="admin-stat-row--categories" :items="[
+        { label: 'Tổng số', value: items.length },
+        { label: 'Đang lọc', value: filteredItems.length },
+        { label: 'Đang hoạt động', value: activeCount },
+        { label: 'Ngừng hoạt động', value: inactiveCount },
+      ]" />
 
-    <section class="admin-panel">
-      <div class="admin-panel__header admin-panel__header--flex">
-        <div>
-          <div class="admin-panel__header-title">Danh sách</div>
-          <div class="admin-panel__header-subtitle">
-            Tìm kiếm và quản lý dữ liệu dùng chung cho kho hàng.
-          </div>
-        </div>
-        <div class="catalog-header-actions">
+    <AdminPanel>
+      <AdminPanelHeader flex title="Danh sách" subtitle=" Tìm kiếm và quản lý dữ liệu dùng chung cho kho hàng. ">
+        <template #actions>
+          <div class="catalog-header-actions">
           <button class="admin-btn admin-btn--secondary" @click="fetchItems">
             Làm mới
           </button>
@@ -435,10 +425,11 @@ onMounted(fetchItems);
             Thêm mới
           </button>
         </div>
-      </div>
+        </template>
+      </AdminPanelHeader>
 
-      <div class="admin-panel__body">
-        <div class="row admin-toolbar">
+      <AdminPanelBody>
+        <AdminToolbar class="row">
           <div :class="hasStatus ? 'col-md-8 col-lg-8' : 'col-md-12 col-lg-12'">
             <input
               v-model="keyword"
@@ -454,18 +445,18 @@ onMounted(fetchItems);
               <option value="inactive">Ngừng hoạt động</option>
             </select>
           </div>
-        </div>
+        </AdminToolbar>
 
-        <div v-if="loading" class="admin-empty-state">Đang tải dữ liệu...</div>
-        <div v-else-if="errorMessage" class="admin-empty-state">
+        <AdminEmptyState v-if="loading">Đang tải dữ liệu...</AdminEmptyState>
+        <AdminEmptyState v-else-if="errorMessage">
           {{ errorMessage }}
-        </div>
-        <div v-else-if="!filteredItems.length" class="admin-empty-state">
+        </AdminEmptyState>
+        <AdminEmptyState v-else-if="!filteredItems.length">
           Chưa có dữ liệu phù hợp
-        </div>
+        </AdminEmptyState>
 
-        <div v-else class="table-responsive">
-          <table class="admin-table admin-table--categories">
+        <AdminTableRegion v-else>
+          <AdminTable class="admin-table--categories">
             <thead>
               <tr>
                 <th v-if="showImageField">Ảnh</th>
@@ -526,16 +517,16 @@ onMounted(fetchItems);
                 </td>
               </tr>
             </tbody>
-          </table>
+          </AdminTable>
 
           <AdminPagination
             v-model="currentPage"
             :total-items="filteredItems.length"
             :page-size="pageSize"
           />
-        </div>
-      </div>
-    </section>
+        </AdminTableRegion>
+      </AdminPanelBody>
+    </AdminPanel>
 
     <div v-if="showModal" class="admin-modal-mask" @click.self="closeModal">
       <div class="admin-modal admin-modal--wide">

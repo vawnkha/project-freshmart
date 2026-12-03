@@ -153,7 +153,7 @@ class ChatService {
     const message=await this.Message.findOne({conversationId:con._id,seq:throughSeq});
     if(!message)throw new ApiError(400,'Mốc đã xem không hợp lệ');
     const kind=admin?'support':'customer';
-    const update=()=>this.Read.updateOne({conversationId:con._id,userId:oid(actor.id)},{$max:{seq:message.seq,customerCount:message.customerCount,supportCount:message.supportCount},$set:{kind,name:actor.name || (admin?'Nhân viên hỗ trợ':'Khách hàng'),updatedAt:new Date()}},{upsert:true});
+    const update=()=>this.deletion.withReferences([{collection:'users',id:oid(actor.id)}],session=>this.Read.updateOne({conversationId:con._id,userId:oid(actor.id)},{$max:{seq:message.seq,customerCount:message.customerCount,supportCount:message.supportCount},$set:{kind,name:actor.name || (admin?'Nhân viên hỗ trợ':'Khách hàng'),updatedAt:new Date()}},{upsert:true,session}));
     try{await update();}catch(error){if(error.code!==11000)throw error;await update();}
     const current=await this.Read.findOne({conversationId:con._id,userId:oid(actor.id)});
     await emitChat('chat:message:read',{conversationId:String(con._id),userId:String(actor.id),seq:current.seq,kind,name:current.name,readAt:current.updatedAt},con.customerId);

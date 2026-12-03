@@ -1,4 +1,14 @@
 <script setup>
+import AdminEmptyState from '@/components/admin/common/AdminEmptyState.vue';
+import AdminPageHeading from '@/components/admin/common/AdminPageHeading.vue';
+import AdminPanel from '@/components/admin/common/AdminPanel.vue';
+import AdminPanelBody from '@/components/admin/common/AdminPanelBody.vue';
+import AdminPanelHeader from '@/components/admin/common/AdminPanelHeader.vue';
+import AdminStatRow from '@/components/admin/common/AdminStatRow.vue';
+import AdminTable from '@/components/admin/common/AdminTable.vue';
+import AdminTableRegion from '@/components/admin/common/AdminTableRegion.vue';
+import AdminToolbar from '@/components/admin/common/AdminToolbar.vue';
+
 import { adminAlert } from '@/services/admin-dialog.service';
 import { normalizeId } from "@/utils/id.util";
 import { computed, onMounted, reactive, ref, watch } from "vue";
@@ -6,6 +16,10 @@ import { useRoute, useRouter } from "vue-router";
 import inventorySummaryService from "@/services/inventory-summary.service";
 import inventoryItemService from "@/services/inventory-item.service";
 import AdminPagination from "@/components/admin/common/AdminPagination.vue";
+import AdminExportButton from "@/components/admin/common/AdminExportButton.vue";
+import InventoryProductIdentity from '@/components/admin/inventory/InventoryProductIdentity.vue';
+import InventorySearchFilter from '@/components/admin/inventory/InventorySearchFilter.vue';
+import { inventoryProductIdentity, inventoryProductLabel } from '@/utils/inventory-display.util';
 
 const route = useRoute();
 const router = useRouter();
@@ -30,7 +44,7 @@ const filteredSummaries = computed(() => {
     const locked = Number(item.lockedQuantity || 0);
     const matchKeyword =
       !q ||
-      [item.itemCode, item.itemName, item.unit, normalizeId(item.inventoryItemId)]
+      [inventoryProductIdentity(item, inventoryItems.value).code, inventoryProductIdentity(item, inventoryItems.value).name, item.unit]
         .filter(Boolean)
         .some((value) => String(value).toLowerCase().includes(q));
 
@@ -100,14 +114,14 @@ function stockText(item) {
 }
 
 function itemOptionLabel(item) {
-  return [item.itemCode, item.itemName].filter(Boolean).join(" - ") || getId(item);
+  return inventoryProductLabel(item);
 }
 
 function selectedInventoryItemLabel() {
   const item = inventoryItems.value.find(
     (entry) => getId(entry) === filters.inventoryItemId,
   );
-  return item ? itemOptionLabel(item) : filters.inventoryItemId;
+  return item ? itemOptionLabel(item) : 'Sản phẩm đã chọn';
 }
 
 function goToBatches(item) {
@@ -184,90 +198,53 @@ onMounted(() => {
 
 <template>
   <div class="admin-page">
-    <div class="admin-page-title admin-page-title--stack">
-      <h1>Tồn kho tổng</h1>
-      <p>Tổng hợp tồn theo inventory item, dùng để đối chiếu batch và giao dịch kho.</p>
-    </div>
+    <AdminPageHeading stacked title="Tồn kho tổng" description="Tổng hợp tồn theo inventory item, dùng để đối chiếu batch và giao dịch kho." />
 
-    <div class="admin-stat-row admin-stat-row--orders">
-      <div class="admin-stat-card">
-        <div class="admin-stat-card__label">Tổng item</div>
-        <div class="admin-stat-card__value">{{ filteredSummaries.length }}</div>
-      </div>
-      <div class="admin-stat-card">
-        <div class="admin-stat-card__label">Tổng tồn</div>
-        <div class="admin-stat-card__value">{{ totalQuantity }}</div>
-      </div>
-      <div class="admin-stat-card">
-        <div class="admin-stat-card__label">Có sẵn</div>
-        <div class="admin-stat-card__value">{{ totalAvailable }}</div>
-      </div>
-      <div class="admin-stat-card">
-        <div class="admin-stat-card__label">Đang khóa</div>
-        <div class="admin-stat-card__value">{{ totalLocked }}</div>
-      </div>
-    </div>
+    <AdminStatRow class="admin-stat-row--orders" :items="[
+        { label: 'Tổng item', value: filteredSummaries.length },
+        { label: 'Tổng tồn', value: totalQuantity },
+        { label: 'Có sẵn', value: totalAvailable },
+        { label: 'Đang khóa', value: totalLocked },
+      ]" />
 
-    <section class="admin-panel">
-      <div class="admin-panel__header admin-panel__header--flex">
-        <div>
-          <div class="admin-panel__header-title">Danh sách tồn kho</div>
+    <AdminPanel>
+      <AdminPanelHeader flex title="Danh sách tồn kho">
+        <template #actions>
+          <div class="admin-action-stack admin-action-stack--row">
+          <AdminExportButton mode="summaries" :rows="filteredSummaries" :disabled="loading || itemLoading" />
+          <button class="admin-btn admin-btn--secondary" @click="fetchSummaries">Làm mới</button>
         </div>
-        <button class="admin-btn admin-btn--secondary" @click="fetchSummaries">
-          Làm mới
-        </button>
-      </div>
+        </template>
+      </AdminPanelHeader>
 
-      <div class="admin-panel__body">
-        <div class="row admin-toolbar">
-          <div class="col-md-5">
-            <input
-              v-model="filters.keyword"
-              type="text"
-              class="admin-toolbar__input"
-              placeholder="Tìm mã hàng, tên hàng, đơn vị"
-            />
-          </div>
-          <div class="col-md-3">
-            <select v-model="filters.stockState" class="admin-toolbar__select">
+      <AdminPanelBody>
+        <AdminToolbar class="inventory-filter-toolbar">
+          <InventorySearchFilter v-model:keyword="filters.keyword" v-model:inventory-item-id="filters.inventoryItemId" :items="inventoryItems" :loading="itemLoading" placeholder="Tìm tên/mã sản phẩm, đơn vị hoặc chọn sản phẩm" />
+          <div>
+            <select v-model="filters.stockState" class="admin-toolbar__select" aria-label="Tình trạng tồn kho">
               <option value="">Tất cả tình trạng</option>
               <option value="available">Còn hàng</option>
               <option value="empty">Hết hàng</option>
               <option value="locked">Có tồn đang khóa</option>
             </select>
           </div>
-          <div class="col-md-4">
-            <select
-              v-model="filters.inventoryItemId"
-              class="admin-toolbar__select"
-              :disabled="itemLoading"
-            >
-              <option value="">Tất cả hàng kho</option>
-              <option
-                v-for="item in inventoryItems"
-                :key="getId(item)"
-                :value="getId(item)"
-              >
-                {{ itemOptionLabel(item) }}
-              </option>
-            </select>
-          </div>
-        </div>
+        </AdminToolbar>
 
         <div v-if="filters.inventoryItemId" class="inventory-filter-chip">
-          Đang lọc hàng kho: <strong>{{ selectedInventoryItemLabel() }}</strong>
+          <span>Đang lọc sản phẩm: <strong>{{ selectedInventoryItemLabel() }}</strong></span>
+          <button type="button" class="inventory-filter-chip__clear" aria-label="Bỏ lọc sản phẩm" @click="filters.inventoryItemId = ''">×</button>
         </div>
 
-        <div v-if="loading" class="admin-empty-state">Đang tải tồn kho...</div>
-        <div v-else-if="!filteredSummaries.length" class="admin-empty-state">
+        <AdminEmptyState v-if="loading">Đang tải tồn kho...</AdminEmptyState>
+        <AdminEmptyState v-else-if="!filteredSummaries.length">
           Chưa có tồn kho phù hợp
-        </div>
+        </AdminEmptyState>
 
-        <div v-else class="table-responsive">
-          <table class="admin-table admin-table--orders">
+        <AdminTableRegion v-else>
+          <AdminTable class="admin-table--orders">
             <thead>
               <tr>
-                <th>Hàng kho</th>
+                <th>Sản phẩm</th>
                 <th>Tổng tồn</th>
                 <th>Có sẵn</th>
                 <th>Đang khóa</th>
@@ -280,8 +257,7 @@ onMounted(() => {
             <tbody>
               <tr v-for="item in paginatedSummaries" :key="getId(item)">
                 <td>
-                  <strong>{{ item.itemCode || "---" }}</strong>
-                  <div class="inventory-sub">{{ item.itemName || "---" }}</div>
+                  <InventoryProductIdentity :record="item" :inventory-items="inventoryItems" />
                 </td>
                 <td>{{ item.quantity || 0 }} {{ item.unit || "" }}</td>
                 <td>{{ getAvailableQuantity(item) }} {{ item.unit || "" }}</td>
@@ -305,16 +281,16 @@ onMounted(() => {
                 </td>
               </tr>
             </tbody>
-          </table>
+          </AdminTable>
 
           <AdminPagination
             v-model="currentPage"
             :total-items="filteredSummaries.length"
             :page-size="pageSize"
           />
-        </div>
-      </div>
-    </section>
+        </AdminTableRegion>
+      </AdminPanelBody>
+    </AdminPanel>
   </div>
 </template>
 

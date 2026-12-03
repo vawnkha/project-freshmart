@@ -1,4 +1,10 @@
 <script setup>
+import AdminEmptyState from '@/components/admin/common/AdminEmptyState.vue';
+import AdminPageHeading from '@/components/admin/common/AdminPageHeading.vue';
+import AdminPanel from '@/components/admin/common/AdminPanel.vue';
+import AdminPanelBody from '@/components/admin/common/AdminPanelBody.vue';
+import AdminPanelHeader from '@/components/admin/common/AdminPanelHeader.vue';
+
 import { adminAlert } from '@/services/admin-dialog.service';
 import "@/assets/css/admin/news-editor.css";
 import { normalizeId } from "@/utils/id.util";
@@ -209,26 +215,19 @@ onMounted(fetchData);
 
 <template>
   <div class="admin-page news-editor-page">
-    <div class="admin-page-title admin-page-title--stack">
-      <h1>Sửa bài viết</h1>
-      <p>Cập nhật nội dung tin tức/blog với thumbnail upload và rich text.</p>
-    </div>
+    <AdminPageHeading stacked title="Sửa bài viết" description="Cập nhật nội dung tin tức/blog với thumbnail upload và rich text." />
 
-    <section class="admin-panel">
-      <div class="admin-panel__header admin-panel__header--flex">
-        <div>
-          <div class="admin-panel__header-title">Thông tin bài viết</div>
-          <div class="admin-panel__header-subtitle">
-            Không đổi route/API public, chỉ cập nhật dữ liệu bài viết.
-          </div>
-        </div>
-        <RouterLink class="admin-btn admin-btn--secondary" :to="{ name: 'admin-news' }">
+    <AdminPanel>
+      <AdminPanelHeader flex title="Thông tin bài viết" subtitle=" Không đổi route/API public, chỉ cập nhật dữ liệu bài viết. ">
+        <template #actions>
+          <RouterLink class="admin-btn admin-btn--secondary" :to="{ name: 'admin-news' }">
           Quay lại
         </RouterLink>
-      </div>
+        </template>
+      </AdminPanelHeader>
 
-      <div class="admin-panel__body">
-        <div v-if="loading" class="admin-empty-state">Đang tải bài viết...</div>
+      <AdminPanelBody>
+        <AdminEmptyState v-if="loading">Đang tải bài viết...</AdminEmptyState>
         <form v-else class="admin-form news-form" @submit.prevent="submitForm">
           <div class="admin-form__row">
             <label class="admin-form__label">Danh mục *</label>
@@ -323,8 +322,8 @@ onMounted(fetchData);
             </button>
           </div>
         </form>
-      </div>
-    </section>
+      </AdminPanelBody>
+    </AdminPanel>
   </div>
 </template>
 

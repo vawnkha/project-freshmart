@@ -16,8 +16,16 @@ function emitAdminNotification(payload) {
   ioInstance.to("admin-room").emit("admin:notification", payload);
 }
 
+function disconnectUserSessions(userId) {
+  if (!ioInstance?.of) return;
+  for (const name of ['/', '/chat']) for (const socket of [...ioInstance.of(name).sockets.values()]) {
+    if (String(socket.data.user?.id || socket.data.chatActor?.id) === String(userId)) socket.disconnect(true);
+  }
+}
+
 module.exports = {
   initSocket,
   getIO,
   emitAdminNotification,
+  disconnectUserSessions,
 };

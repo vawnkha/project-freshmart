@@ -29,9 +29,6 @@ class NotificationService {
     return (await this.api.get("/mine")).data;
   }
 
-  async getMineUnreadCount() {
-    return (await this.api.get("/mine/unread-count")).data;
-  }
 
   async markMineAsRead(id) {
     return (await this.api.patch(`/mine/${id}/read`)).data;

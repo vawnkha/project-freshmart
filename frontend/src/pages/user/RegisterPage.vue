@@ -2,6 +2,7 @@
 import StorefrontFeedback from '@/components/user/common/StorefrontFeedback.vue';
 import { userError, userFieldErrors, userMessage } from "@/utils/user-error.util";
 import PasswordField from "@/components/user/auth/PasswordField.vue";
+import ActivationResend from '@/components/user/auth/ActivationResend.vue';
 import { useAuthRequestContext } from "@/components/user/auth/useAuthRequestContext";
 import AuthPanel from "@/components/user/common/AuthPanel.vue";
 import { reactive, ref, watch, onBeforeUnmount } from "vue";
@@ -27,6 +28,7 @@ const requestContext=useAuthRequestContext();
 const loading = ref(false);
 const errorMessage = ref("");
 const successMessage = ref("");
+const activationRequired = ref(false);
 
 const registerSchema = z
   .object({
@@ -93,6 +95,7 @@ async function handleRegister() {
     if (disposed || !requestContext.current(context)) return;
     fieldErrors.value = userFieldErrors(error);
     errorMessage.value = userError(error, "Đăng ký thất bại");
+    if (error.response?.data?.code === 'EMAIL_UNAVAILABLE') activationRequired.value = true;
   } finally {
     if (!disposed && requestContext.current(context)) loading.value = false;
   }
@@ -101,6 +104,7 @@ async function handleRegister() {
 
 <template>
   <AuthPanel
+    v-if="!activationRequired"
     title="Tạo tài khoản"
     description="Bắt đầu mua sắm và theo dõi đơn hàng tại FreshMart."
     ><form @submit.prevent="handleRegister" novalidate>
@@ -158,6 +162,9 @@ async function handleRegister() {
         ><router-link to="/login">Đăng nhập</router-link>
       </div>
       <StorefrontFeedback :message="errorMessage || successMessage" :type="errorMessage ? 'error' : 'success'" />
-    </form></AuthPanel
+    </form>
+    <div class="link"><button type="button" class="btn btn-link" @click="activationRequired=true">Gửi lại email kích hoạt</button></div>
+    </AuthPanel
   >
+  <ActivationResend v-else :email="registerForm.email" back-to="/register" back-label="Quay lại đăng ký" @back="activationRequired=false" />
 </template>

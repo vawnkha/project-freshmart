@@ -1,4 +1,4 @@
-export const expiryLabels = { normal: "Bình thường", warning: "Sắp hết hạn", urgent: "Gần hết hạn", expired: "Hết hạn", unknown: "Thiếu hạn sử dụng" };
+export const expiryLabels = { normal: "Bình thường", warning: "Sắp hết hạn", urgent: "Cận hạn", expired: "Hết hạn", unknown: "Thiếu hạn sử dụng" };
 export const proposalLabels = { draft: "Nháp", pending: "Chờ duyệt", approved: "Đã duyệt / chờ bắt đầu", active: "Đang áp dụng", rejected: "Từ chối", expired: "Đã kết thúc", cancelled: "Đã hủy" };
 export const expiryClass = status => ({ normal: "admin-badge--info", warning: "admin-badge--warning", urgent: "admin-badge--danger", expired: "admin-badge--danger", unknown: "admin-badge--warning" }[status]);
 export const expiryDate = value => value ? new Date(value).toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }) : "Chưa xác định";

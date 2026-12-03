@@ -29,6 +29,7 @@ function validateUpdateUser(req) {
 }
 
 module.exports = {
+  resendActivationSchema: z.object({ email: emailSchema }).strict(),
   createUserSchema: z.object({
     name: nameSchema,
     email: emailSchema,

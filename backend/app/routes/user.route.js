@@ -8,8 +8,9 @@ const { idParamSchema } = require("../validators/common.validator");
 const {
   createUserSchema,
   updateUserSchema,
+  resendActivationSchema,
 } = require("../validators/user.validator");
-const { authLimiter } = require("../middlewares/rate-limit.middleware");
+const { authLimiter, activationLimiter } = require("../middlewares/rate-limit.middleware");
 
 const canReadUser = authMiddleware.authorizeOwnerOrPermissions(
   (req) => req.params.id,
@@ -21,6 +22,7 @@ const canUpdateUser = authMiddleware.authorizeOwnerOrPermissions(
 );
 
 router.get("/activate/:id", user.activate);
+router.post('/resend-activation', activationLimiter, validate({ body: resendActivationSchema }), user.resendActivation);
 router.get(
   "/",
   authMiddleware,
@@ -28,6 +30,12 @@ router.get(
   user.findAll,
 );
 router.get("/me", authMiddleware, user.getProfile);
+router.get(
+  "/export-customers",
+  authMiddleware,
+  authMiddleware.authorizePermissions("admin:access", "user:read"),
+  user.exportCustomers,
+);
 router.get("/:id", authMiddleware, canReadUser, user.findOne);
 router.post(
   "/",

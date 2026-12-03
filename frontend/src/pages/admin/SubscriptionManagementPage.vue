@@ -1,4 +1,11 @@
 <script setup>
+import AdminToolbar from '@/components/admin/common/AdminToolbar.vue';
+
+import AdminEmptyState from '@/components/admin/common/AdminEmptyState.vue';
+import AdminPageHeading from '@/components/admin/common/AdminPageHeading.vue';
+import AdminPanel from '@/components/admin/common/AdminPanel.vue';
+import AdminPanelBody from '@/components/admin/common/AdminPanelBody.vue';
+
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { captureAuthRequestContext, useAuthStore } from '@/stores/user/auth';
@@ -18,7 +25,7 @@ const checkingRun = ref(null);
 const modalOpen = computed(() => !!operation.value), canManage = computed(() => hasPermission(auth, 'order:update'));
 let version = 0;
 useDialogFocus(modalOpen, dialog, () => { if (!busy.value) operation.value = null; });
-const counters = { total: 'Tổng đăng ký', active: 'Đang hoạt động', paused: 'Tạm dừng', upcoming: 'Kỳ sắp đến (7 ngày)', waitingStock: 'Kỳ chờ bổ sung hàng', failed: 'Kỳ thất bại', orders: 'Đơn đã tạo' };
+const counters = { total: 'Tổng đăng ký', active: 'Đang hoạt động', paused: 'Tạm dừng', upcoming: 'Kỳ sắp đến (7 ngày)', failed: 'Kỳ thất bại', orders: 'Đơn đã tạo' };
 async function load() {
   const request = ++version, context = captureAuthRequestContext(); loading.value = true; error.value = ''; rows.value = []; detail.value = null;
   try {
@@ -40,21 +47,24 @@ async function checkStock(run) {
   const context = captureAuthRequestContext(), request = version;
   busy.value = true; checkingRun.value = run._id; error.value = ''; message.value = '';
   try {
-    await subscriptions.adminRunAction(run._id, 'retry', 'Quản trị viên yêu cầu kiểm tra lại tồn kho.');
+    const result = await subscriptions.adminCheck(run._id);
     if (request === version && context?.isCurrent()) {
-      message.value = 'Đã yêu cầu kiểm tra lại tồn kho ở lượt xử lý tiếp theo.';
       await load();
+      if (version === request + 1 && context?.isCurrent()) {
+        if (result.status === 'failed') error.value = result.message;
+        else message.value = result.message || 'Chưa nhận được kết quả kiểm tra. Vui lòng tải lại kỳ giao.';
+      }
     }
   } catch (cause) {
-    if (request === version && context?.isCurrent()) error.value = userError(cause, 'Không thể yêu cầu kiểm tra lại tồn kho.');
+    if (request === version && context?.isCurrent()) error.value = userError(cause, 'Không thể kiểm tra kỳ giao.');
   } finally { busy.value = false; checkingRun.value = null; }
 }
 async function act() {
   if (!operation.value || busy.value || !reason.value.trim()) return;
   const context = captureAuthRequestContext(); busy.value = true; error.value = '';
   try {
-    await subscriptions.adminRunAction(operation.value.run._id, operation.value.action, reason.value.trim());
-    if (context?.isCurrent()) { operation.value = null; message.value = 'Đã lưu yêu cầu xử lý kỳ giao.'; await load(); }
+    const result = await subscriptions.adminRunAction(operation.value.run._id, operation.value.action, reason.value.trim());
+    if (context?.isCurrent()) { operation.value = null; await load(); if (context.isCurrent()) message.value = result.message; }
   } catch (cause) { if (context?.isCurrent()) error.value = userError(cause, 'Không thể xử lý kỳ giao.'); }
   finally { busy.value = false; }
 }
@@ -66,11 +76,11 @@ watch(() => auth.userId, () => { version++; detail.value = null; rows.value = []
 load();
 onBeforeUnmount(() => { version++; });
 </script>
-<template><div class="admin-page subscription-admin"><RouterLink v-if="route.params.id" to="/admin/subscriptions">← Danh sách đăng ký</RouterLink><h1 class="admin-page-title">Quản lý đơn hàng định kỳ</h1>
-  <div v-if="summary" class="subscription-admin-stats"><div v-for="(label,key) in counters" :key="key" class="admin-panel"><div class="admin-panel__body"><span>{{ label }}</span><strong>{{ summary[key] }}</strong></div></div></div>
+<template><div class="admin-page subscription-admin"><RouterLink v-if="route.params.id" to="/admin/subscriptions">← Danh sách đăng ký</RouterLink><AdminPageHeading as="h1">Quản lý đơn hàng định kỳ</AdminPageHeading>
+  <div v-if="summary" class="subscription-admin-stats"><AdminPanel v-for="(label,key) in counters" :key="key" as="div"><AdminPanelBody><span>{{ label }}</span><strong>{{ summary[key] }}</strong></AdminPanelBody></AdminPanel></div>
   <p v-if="error && !operation" role="alert" class="admin-form__error">{{ error }}</p><p v-if="message" role="status">{{ message }}</p>
-  <section v-if="!route.params.id" class="admin-panel"><div class="admin-panel__body"><div class="subscription-actions"><button type="button" class="admin-btn" :class="mode==='subscriptions'?'admin-btn--primary':'admin-btn--secondary'" @click="mode='subscriptions'">Đăng ký</button><button type="button" class="admin-btn" :class="mode==='runs'?'admin-btn--primary':'admin-btn--secondary'" @click="mode='runs'">Các kỳ giao</button></div>
-    <form class="subscription-admin-filters" @submit.prevent="search">
+  <AdminPanel v-if="!route.params.id"><AdminPanelBody><div class="subscription-actions"><button type="button" class="admin-btn" :class="mode==='subscriptions'?'admin-btn--primary':'admin-btn--secondary'" @click="mode='subscriptions'">Đăng ký</button><button type="button" class="admin-btn" :class="mode==='runs'?'admin-btn--primary':'admin-btn--secondary'" @click="mode='runs'">Các kỳ giao</button></div>
+    <AdminToolbar class="subscription-admin-filters" @submit.prevent="search" unstyled as="form">
       <template v-if="mode === 'subscriptions'">
         <label class="admin-form__field">
           Tìm mã, sản phẩm, khách hàng
@@ -108,15 +118,15 @@ onBeforeUnmount(() => { version++; });
         </select>
       </label>
       <button type="submit" class="admin-btn admin-btn--primary" :disabled="loading">Áp dụng bộ lọc</button>
-    </form>
-    <p v-if="loading" role="status" class="admin-empty-state">Đang tải đăng ký…</p><p v-else-if="!rows.length" class="admin-empty-state">Không có dữ liệu phù hợp.</p>
+    </AdminToolbar>
+    <AdminEmptyState v-if="loading" role="status" as="p">Đang tải đăng ký…</AdminEmptyState><AdminEmptyState v-else-if="!rows.length" as="p">Không có dữ liệu phù hợp.</AdminEmptyState>
     <div v-else class="subscription-admin-rows"><div class="subscription-admin-table-heading" aria-hidden="true"><template v-if="mode==='subscriptions'"><span>Đăng ký / khách hàng</span><span>Sản phẩm mỗi kỳ</span><span>Lịch giao</span><span>Trạng thái</span></template><template v-else><span>Kỳ giao</span><span>Ngày mong muốn</span><span>Trạng thái</span><span>Kết quả xử lý</span></template></div><article v-for="row in rows" :key="row._id" class="subscription-admin-row"><template v-if="mode==='subscriptions'"><div><RouterLink :to="'/admin/subscriptions/'+row._id">{{ row.code }}</RouterLink><p>{{ row.customer?.name || row.userId }}<br />{{ row.customer?.email }}</p></div><ul><li v-for="item in row.items" :key="item.productId">{{ item.productSnapshot.name }} · {{ item.quantity }} {{ item.productSnapshot.unit }}</li></ul><div><span>{{ frequencyLabel(row.frequency) }}</span><p>Kỳ tiếp: {{ date(row.nextScheduledDate) }}</p></div><span class="subscription-status" :data-status="row.status">{{ subscriptionLabels[row.status] }}</span></template><template v-else><RouterLink :to="'/admin/subscriptions/'+row.subscriptionId">Kỳ {{ row.occurrenceNumber }} · {{ String(row.subscriptionId).slice(-8).toUpperCase() }}</RouterLink><span>{{ date(row.wishDate) }}</span><span class="subscription-status" :data-status="row.status">{{ runLabels[row.status] }}</span><div><span>{{ row.lastError || row.reason || '—' }}</span><StockShortages v-if="row.status==='waiting_stock'" :items="row.stockShortages" compact /></div></template></article></div>
     <AdminPagination v-model="page" :total-items="total" :page-size="10" /><button v-if="error" class="admin-btn admin-btn--secondary" @click="load">Thử lại</button>
-  </div></section>
+  </AdminPanelBody></AdminPanel>
   <p v-else-if="loading" role="status">Đang tải chi tiết đăng ký…</p>
-  <template v-else-if="detail"><section class="admin-panel"><div class="admin-panel__body"><h2>{{ detail.code }}</h2><p><span class="subscription-status" :data-status="detail.status">{{ subscriptionLabels[detail.status] }}</span> · {{ frequencyLabel(detail.frequency) }} · {{ detail.totalOccurrences }} kỳ</p><p>Khách hàng: {{ detail.customer?.name }} · {{ detail.customer?.email }} · {{ detail.userId }}</p><p>Ngày bắt đầu {{ date(detail.startDate) }} · Kết thúc {{ detail.endDate ? date(detail.endDate) : 'theo số kỳ' }} · Kỳ tiếp theo {{ date(detail.nextScheduledDate) }}</p><ul><li v-for="item in detail.items" :key="item.productId"><RouterLink :to="'/products/'+item.productId">{{ item.productSnapshot.name }}</RouterLink> · {{ item.quantity }} {{ item.productSnapshot.unit }} · {{ item.productSnapshot.packageSize }}</li></ul><p>{{ detail.shippingAddress.full_name }} · {{ detail.shippingAddress.phone }}<br />{{ detail.shippingAddress.address_line }}, {{ detail.shippingAddress.city }}</p><p>{{ detail.shippingMethod?.name }} · {{ detail.paymentMethod.toUpperCase() }} · Giá tham khảo ban đầu {{ money(detail.confirmedTotal) }}</p><p>Ghi chú: {{ detail.notes || 'Không có' }}</p><p>Mỗi kỳ áp dụng giá bán và ưu đãi hiện tại khi tạo đơn.</p></div></section>
-    <section class="admin-panel"><div class="admin-panel__body"><SubscriptionSchedule :subscription="detail" admin><template #actions="{run}"><div v-if="actionable(run)" class="subscription-actions"><button v-if="run.status==='waiting_stock'" type="button" class="admin-btn admin-btn--secondary" :disabled="busy" :aria-busy="checkingRun===run._id" :aria-label="'Kiểm tra tồn kho kỳ '+run.occurrenceNumber" @click="checkStock(run)">{{ checkingRun===run._id ? 'Đang kiểm tra…' : 'Kiểm tra' }}</button><button v-else-if="run.status==='failed'" type="button" class="admin-btn admin-btn--secondary" :disabled="busy" @click="choose(run,'retry')">Thử lại kỳ {{ run.occurrenceNumber }}</button><button class="admin-btn admin-btn--danger" :disabled="busy" @click="choose(run,'skip')">Bỏ qua kỳ {{ run.occurrenceNumber }}</button></div></template></SubscriptionSchedule></div></section>
-    <section class="admin-panel"><div class="admin-panel__body"><h2>Lịch sử đăng ký</h2><ul><li v-for="(event,index) in detail.audit" :key="index">{{ date(event.at) }} · {{ event.type }}</li></ul></div></section>
+  <template v-else-if="detail"><AdminPanel><AdminPanelBody><h2>{{ detail.code }}</h2><p><span class="subscription-status" :data-status="detail.status">{{ subscriptionLabels[detail.status] }}</span> · {{ frequencyLabel(detail.frequency) }} · {{ detail.totalOccurrences }} kỳ</p><p>Khách hàng: {{ detail.customer?.name }} · {{ detail.customer?.email }} · {{ detail.userId }}</p><p>Ngày bắt đầu {{ date(detail.startDate) }} · Kết thúc {{ detail.endDate ? date(detail.endDate) : 'theo số kỳ' }} · Kỳ tiếp theo {{ date(detail.nextScheduledDate) }}</p><ul><li v-for="item in detail.items" :key="item.productId"><RouterLink :to="'/products/'+item.productId">{{ item.productSnapshot.name }}</RouterLink> · {{ item.quantity }} {{ item.productSnapshot.unit }} · {{ item.productSnapshot.packageSize }}</li></ul><p>{{ detail.shippingAddress.full_name }} · {{ detail.shippingAddress.phone }}<br />{{ detail.shippingAddress.address_line }}, {{ detail.shippingAddress.city }}</p><p>{{ detail.shippingMethod?.name }} · {{ detail.paymentMethod.toUpperCase() }} · Giá tham khảo ban đầu {{ money(detail.confirmedTotal) }}</p><p>Ghi chú: {{ detail.notes || 'Không có' }}</p><p>Mỗi kỳ áp dụng giá bán và ưu đãi hiện tại khi tạo đơn.</p></AdminPanelBody></AdminPanel>
+    <AdminPanel><AdminPanelBody><SubscriptionSchedule :subscription="detail" admin><template #actions="{run}"><div v-if="actionable(run)" class="subscription-actions"><button v-if="run.status==='waiting_stock'" type="button" class="admin-btn admin-btn--secondary" :disabled="busy" :aria-busy="checkingRun===run._id" :aria-label="'Kiểm tra tồn kho kỳ '+run.occurrenceNumber" @click="checkStock(run)">{{ checkingRun===run._id ? 'Đang kiểm tra…' : 'Kiểm tra' }}</button><button v-else-if="run.status==='failed'" type="button" class="admin-btn admin-btn--secondary" :disabled="busy" @click="choose(run,'retry')">Thử lại kỳ {{ run.occurrenceNumber }}</button><button class="admin-btn admin-btn--danger" :disabled="busy" @click="choose(run,'skip')">Bỏ qua kỳ {{ run.occurrenceNumber }}</button></div></template></SubscriptionSchedule></AdminPanelBody></AdminPanel>
+    <AdminPanel><AdminPanelBody><h2>Lịch sử đăng ký</h2><ul><li v-for="(event,index) in detail.audit" :key="index">{{ date(event.at) }} · {{ event.type }}</li></ul></AdminPanelBody></AdminPanel>
   </template>
   <Teleport to="body">
     <div v-if="operation" class="admin-modal-mask subscription-admin-dialog" @click.self="!busy && (operation = null)">

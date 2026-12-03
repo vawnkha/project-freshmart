@@ -59,7 +59,7 @@ class ExpiryMonitoringService {
     if (query.status) pipeline.push({ $match: { expiryStatus: query.status } });
     if (query.keyword) {
       const keyword = String(query.keyword).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      pipeline.push({ $match: { $or: ["batchNumber", "itemName", "itemCode", "product.name"].map(key => ({ [key]: { $regex: keyword, $options: "i" } })) } });
+      pipeline.push({ $match: { $or: ["batchNumber", "itemName", "itemCode", "product.name", "product.productCode"].map(key => ({ [key]: { $regex: keyword, $options: "i" } })) } });
     }
     pipeline.push({ $facet: {
       data: [{ $sort: { [query.sort_by || "expiryDate"]: query.sort_order === "desc" ? -1 : 1, _id: 1 } }, { $skip: (page - 1) * limit }, { $limit: limit }],
@@ -89,7 +89,7 @@ class ExpiryMonitoringService {
     if (!(batch.quantity > 0)) return;
     if (expiry.expiryStatus === "normal") return;
     const threshold = { warning: config.warningDays, urgent: config.urgentDays, expired: 0, unknown: "unknown" }[expiry.expiryStatus];
-    const label = { warning: "Sắp hết hạn", urgent: "Gần hết hạn", expired: "Hết hạn — ngừng bán", unknown: "Thiếu hạn sử dụng — cần rà soát" }[expiry.expiryStatus];
+    const label = { warning: "Sắp hết hạn", urgent: "Cận hạn", expired: "Hết hạn — ngừng bán", unknown: "Thiếu hạn sử dụng — cần rà soát" }[expiry.expiryStatus];
     const product = await this.client.db().collection("products").findOne({ inventoryItemId: batch.inventoryItemId }, { session });
     await this.outbox.enqueue("notification.admin", {
       type: "inventory_expiry", title: `${label}: ${product?.name || batch.itemName}`,

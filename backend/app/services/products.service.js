@@ -83,42 +83,8 @@ class ProductsService {
     return new RegExp(`(^|\\s)${escaped}(?=\\s|$)`, "i");
   }
 
-  compluteStatus(stock) {
-    const n = Number(stock);
-    if (!Number.isFinite(n) || n <= 0) return "out_stock";
-    return "in_stock";
-  }
 
-  getSummaryStock(summary) {
-    return Number(summary?.availableQuantity || 0);
-  }
 
-  async resolveInventoryLink(inventoryItemId, currentProductId = null) {
-    const itemId = toObjectId(inventoryItemId);
-    if (!itemId) throw new ApiError(400, "inventoryItemId khong hop le");
-
-    const inventoryItem = await this.inventoryItemRepository.findById(itemId);
-    if (!inventoryItem)
-      throw new ApiError(400, "inventoryItemId khong ton tai");
-    if (inventoryItem.status && inventoryItem.status !== "active") {
-      throw new ApiError(400, "Hang kho khong o trang thai active");
-    }
-
-    const duplicate = currentProductId
-      ? await this.repository.findByInventoryItemIdExcept(
-          itemId,
-          currentProductId,
-        )
-      : await this.repository.findByInventoryItemId(itemId);
-
-    if (duplicate) {
-      throw new ApiError(400, "inventoryItemId da duoc lien ket san pham khac");
-    }
-
-    const inventorySummary = await this.inventoryStockService.getTotals(itemId);
-
-    return { inventoryItem, inventorySummary };
-  }
 
   pickExtendedFields(payload = {}) {
     const fields = [
@@ -290,24 +256,6 @@ class ProductsService {
     throw new ApiError(409, 'Tạo sản phẩm tại Quản lý sản phẩm. Hồ sơ kho được tạo tự động.');
   }
 
-  async insertProduct(product) {
-    try {
-      return await insertWithSlug({
-        requested: product.slug,
-        name: product.name,
-        fallback: "san-pham",
-        find: (slug) => this.Product.findOne({ slug }, { projection: { _id: 1 } }),
-        insert: (slug) => {
-          const document = { ...product, slug };
-          return this.deletion.withReferences(this.deletion.referencesFor("products", document),
-            (session) => this.Product.insertOne(document, { session }));
-        },
-      });
-    } catch (error) {
-      if (error.code === 11000 && error.keyPattern?.slug) throw new ApiError(409, "Slug sản phẩm đã tồn tại");
-      throw error;
-    }
-  }
 
   async find(filter = {}, options = {}) {
     const cursor = await this.Product.find(filter, options);

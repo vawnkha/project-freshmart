@@ -10,12 +10,11 @@ import { normalizeList } from '@/utils/storefront.util';
 import { userError } from '@/utils/user-error.util';
 import { subscriptionPayload, subscriptionFormProblem, subscriptionItemsProblem, subscriptionMoney as money, subscriptionDate as date } from '@/utils/subscription.util';
 import CheckoutVoucherDialog from '@/components/user/checkout/CheckoutVoucherDialog.vue';
-import ExpirySelectionSummary from '@/components/user/product/ExpirySelectionSummary.vue';
 import SageInput from '@/components/user/sage/SageInput.vue';
 import SageSelect from '@/components/user/sage/SageSelect.vue';
 import SageTextarea from '@/components/user/sage/SageTextarea.vue';
 import SageButton from '@/components/user/sage/SageButton.vue';
-const props = defineProps({ initial: Object, productId: String, quantity: { type: Number, default: 1 }, expiryGroup: String });
+const props = defineProps({ initial: Object, productId: String, quantity: { type: Number, default: 1 } });
 const emit = defineEmits(['saved']);
 const auth = useAuthStore();
 const form = reactive({ items: [], frequency: 'every_14_days', startDate: '', endMode: 'count', endDate: '', maxOccurrences: 6,
@@ -46,7 +45,7 @@ const voucherPickerDisabled = computed(() => busy.value || invalidOwner.value ||
 const voucherItemsKey = computed(() => JSON.stringify(subscriptionPayload(form).items));
 const addressOptions = computed(() => [{ value: '', label: 'Chọn địa chỉ nhận hàng' }, ...addresses.value.map(row => ({ value: row._id, label: `${row.full_name || row.fullName || ''} · ${row.address_line || row.address || ''}` }))]);
 const shippingOptions = computed(() => [{ value: '', label: 'Chọn phương thức vận chuyển' }, ...shipping.value.map(row => ({ value: row._id, label: `${row.name} · ${money(row.fee)}` }))]);
-function snapshotProduct(row) { return { productId: row._id, name: row.name, image: row.thumbnail || '', unit: row.unit || '', packageSize: row.packageSize || '', price: row.sellingPrice ?? row.price, quantity: 1, ...(row.inventoryItemId ? { expiryChoice: { group: 'long' } } : {}) }; }
+function snapshotProduct(row) { return { productId: row._id, name: row.name, image: row.thumbnail || '', unit: row.unit || '', packageSize: row.packageSize || '', price: row.sellingPrice ?? row.price, quantity: 1 }; }
 function invalidate() { preview.value = null; form.consent = false; version++; }
 watch(() => JSON.stringify(subscriptionPayload(form)), invalidate);
 function live(context, request) { return !disposed && context?.isCurrent() && request === version; }
@@ -61,7 +60,10 @@ async function load() {
       const sub = props.initial;
       Object.assign(form, { frequency: sub.frequency, startDate: sub.startDate, endMode: sub.endDate ? 'date' : 'count', endDate: sub.endDate || '', maxOccurrences: sub.maxOccurrences || 6,
         addressId: sub.addressId, shippingMethodId: sub.shippingMethodId, paymentMethod: sub.paymentMethod, notes: sub.notes, discountCode: sub.discountCode,
-        items: sub.items.map(item => ({ ...item.productSnapshot, productId: item.productId, quantity: item.quantity, ...(item.expiryChoice ? { expiryChoice: item.expiryChoice } : {}) })) });
+        items: sub.items.map(item => {
+          const current = c.items.find(row => String(row._id) === String(item.productId));
+          return { ...item.productSnapshot, productId: item.productId, quantity: item.quantity, price: current?.sellingPrice ?? current?.price };
+        }) });
     } else {
       form.addressId = addresses.value.find(row => row.is_default || row.isDefault)?._id || addresses.value[0]?._id || '';
       form.shippingMethodId = shipping.value[0]?._id || '';
@@ -75,7 +77,7 @@ async function load() {
           const productPolicy = await subscriptions.policy(props.productId);
           if (!productPolicy.eligible) throw new Error('Sản phẩm không đủ điều kiện đăng ký định kỳ.');
         }
-        if (product) form.items = [{ ...snapshotProduct(product), quantity: Math.min(10000, Math.max(1, props.quantity || 1)), ...(['long','other'].includes(props.expiryGroup) ? {expiryChoice:{group:props.expiryGroup}} : {}) }];
+        if (product) form.items = [{ ...snapshotProduct(product), quantity: Math.min(10000, Math.max(1, props.quantity || 1)) }];
       }
     }
   } catch (cause) { if (!disposed && context?.isCurrent()) error.value = userError(cause, cause.message || 'Không thể tải biểu mẫu.'); }
@@ -165,7 +167,7 @@ async function openVoucherPicker() {
     const { data } = await discountService.getAvailable(subscriptionPayload(form).items);
     if (!Array.isArray(data)) throw new Error('Dữ liệu mã giảm giá không hợp lệ.');
     if (ownsVoucherRequest(request)) {
-      voucherPicker.offers = data.filter(offer => typeof offer?.code === 'string' && offer.code.trim() && offer.code.length <= voucherCodeLimit);
+      voucherPicker.offers = data.filter(offer => offer.scope !== 'batch' && typeof offer?.code === 'string' && offer.code.trim() && offer.code.length <= voucherCodeLimit);
     }
   } catch (cause) {
     if (ownsVoucherRequest(request)) voucherPicker.error = userError(cause, 'Chưa thể tải mã giảm giá. Vui lòng thử lại.');
@@ -268,13 +270,12 @@ onBeforeUnmount(() => { disposed = true; version++; clearTimeout(searchTimer); }
       <p v-if="!form.items.length" class="subscription-note">Chọn ít nhất một sản phẩm để bắt đầu.</p>
       <article v-for="(item,index) in form.items" :key="item.productId" class="subscription-product" :class="{'subscription-product--no-image':!item.image}">
         <img v-if="item.image" :src="item.image" alt="" width="64" height="64" />
-        <div class="subscription-product-copy"><RouterLink :to="'/products/'+item.productId">{{ item.name }}</RouterLink><p>{{ item.packageSize }} · {{ item.unit }}<span v-if="item.price"> · {{ money(item.price) }}</span></p></div>
+        <div class="subscription-product-copy"><RouterLink :to="'/products/'+item.productId">{{ item.name }}</RouterLink><p>{{ item.packageSize }} · {{ item.unit }}<span v-if="item.price"> · {{ money(item.price) }} tham khảo</span></p></div>
         <div class="subscription-quantity"><SageInput v-model="item.quantity" label="Số lượng mỗi kỳ" :aria-label="'Số lượng mỗi kỳ: '+item.name" type="number" min="1" max="10000" step="1" required /></div>
-        <label>Chính sách hạn dùng mỗi kỳ<select :value="item.expiryChoice?.group || ''" @change="item.expiryChoice=$event.target.value ? {group:$event.target.value}:undefined"><option v-if="!item.expiryChoice" value="">Theo FEFO trước đây</option><option value="long">Hàng có hạn sử dụng dài</option><option value="other">Hàng hạn dùng khác, giá thông thường</option></select></label>
         <SageButton variant="ghost" :aria-label="'Bỏ '+item.name" @click="form.items.splice(index,1)">Bỏ</SageButton>
       </article>
     </fieldset>
-    <p v-if="policy?.longMinDays">Nhóm hạn dài yêu cầu còn tối thiểu {{ policy.longMinDays }} ngày tại thời điểm tạo đơn mỗi kỳ. Nếu không đủ hàng, kỳ giao sẽ báo lỗi, không tự đổi nhóm.</p>
+    <p class="subscription-note">Đăng ký không giữ kho và không phụ thuộc tồn kho hiện tại. Khi đến kỳ, hệ thống xuất hàng thường hợp lệ theo FEFO, không dùng lô đang giảm giá do hạn sử dụng. Nếu chưa đủ hàng, kỳ giao chờ bổ sung và kiểm tra lại.</p>
     <fieldset :disabled="busy||invalidOwner"><legend>Chu kỳ và thời gian</legend><div class="subscription-grid">
       <SageSelect v-model="form.frequency" label="Chu kỳ giao" :disabled="lockedFrequency" :hint="initial ? (lockedFrequency ? 'Lịch sử đã bắt đầu xử lý: giữ chu kỳ gốc; tạo đăng ký mới để đổi chu kỳ.' : 'Có thể đổi chu kỳ trước khi bất kỳ kỳ giao nào bắt đầu xử lý.') : undefined" :options="[{value:'every_14_days',label:'Mỗi 14 ngày'},{value:'monthly',label:'Hằng tháng'}]" />
       <SageInput v-model="form.startDate" type="date" label="Ngày tạo đơn" :min="initial ? undefined : policy.today" :disabled="!!initial" required />
@@ -307,7 +308,7 @@ onBeforeUnmount(() => { disposed = true; version++; clearTimeout(searchTimer); }
         <SageButton v-if="!voucherApplied" :disabled="!voucherCode || busy || invalidOwner" @click="applyVoucher">Áp dụng</SageButton>
         <SageButton v-if="voucherCode" variant="secondary" :disabled="busy || invalidOwner" @click="removeVoucher">Bỏ mã</SageButton>
       </div>
-      <p :id="voucherId + '-hint'" class="subscription-note">Mã được kiểm tra lại ở từng kỳ theo hiệu lực và lô hàng.</p>
+      <p :id="voucherId + '-hint'" class="subscription-note">Mã được kiểm tra lại từng kỳ theo hiệu lực; không áp dụng ưu đãi gắn với lô cận hạn.</p>
       <p v-if="voucherApplyError" :id="voucherId + '-error'" class="subscription-error" role="alert">{{ voucherApplyError }}</p>
       <p v-if="voucherApplied" class="subscription-voucher-summary" role="status">
         <strong>{{ voucherCode }}</strong><span>Dự kiến giảm {{ money(preview.discountAmount) }} mỗi kỳ</span>
@@ -321,7 +322,6 @@ onBeforeUnmount(() => { disposed = true; version++; clearTimeout(searchTimer); }
     <section v-if="preview" class="subscription-preview" aria-label="Lịch giao dự kiến"><h2>Lịch giao dự kiến · {{ initial ? preview.futureOccurrences : preview.totalOccurrences }} kỳ{{ initial ? ' chưa xử lý' : '' }}</h2><p v-if="initial && preview.lockedOccurrenceCount">{{ preview.lockedOccurrenceCount }} kỳ đã bắt đầu xử lý được giữ nguyên. Các kỳ đã trôi qua không được tự tạo đơn bù.</p>
       <p><strong>{{ money(preview.estimatedTotal) }}/kỳ</strong> · Phí vận chuyển {{ money(preview.shippingFee) }} · Giảm giá {{ money(preview.discountAmount) }}</p><p>Tổng tham khảo {{ money(preview.estimatedAllOccurrences) }}; đây chưa phải khoản thanh toán đã xác nhận.</p>
       <ol class="subscription-schedule"><li v-for="row in preview.schedule" :key="row.occurrenceNumber"><strong>Kỳ {{ row.occurrenceNumber }}</strong><span>Mong muốn nhận: {{ date(row.wishDate) }}</span><span>Xử lý từ: {{ date(row.processAt) }}</span><span>{{ form.items.reduce((sum,item)=>sum+Number(item.quantity),0) }} sản phẩm · {{ money(preview.estimatedTotal) }} dự kiến</span></li></ol>
-      <ExpirySelectionSummary v-for="item in preview.items || []" :key="item.productId" :choice="item.expiryChoice" :quote="item.expiryQuote" />
       <label class="subscription-consent"><input v-model="form.consent" type="checkbox" required /> <span>Tôi đồng ý tự động tạo đơn COD theo lịch với giá bán và ưu đãi tại thời điểm tạo đơn, hoặc tự thanh toán PayPal từng kỳ; tôi đã hiểu chính sách giá, tạm dừng và hủy.</span></label>
       <SageButton type="submit" :disabled="!form.consent" :loading="busy">{{ initial ? 'Lưu thay đổi cho các kỳ chưa xử lý' : 'Xác nhận đăng ký định kỳ' }}</SageButton>
     </section>

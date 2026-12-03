@@ -1,17 +1,18 @@
-# Local agent/editor state
+# Local tools and archived historical material
 /.agents/
 /.aider-desk/
 /.codex-artifacts/
 /.hallmark/
-/.vscode/
-.idea/
 /skills-lock.json
-
-# Design references, not runtime application assets
 /references/
 /shrimp-store/
+/output/
+/tmp/
+/.vscode/*
+!/.vscode/settings.json
+.idea/
 
-# Dependencies and generated output
+# Installed environments and generated data
 node_modules/
 .venv/
 venv/
@@ -20,6 +21,7 @@ __pycache__/
 /frontend/dist/
 /frontend/dist-ssr/
 .vite/
+.vite-dev/
 .cache/
 .pytest_cache/
 .mypy_cache/
@@ -29,14 +31,24 @@ coverage/
 playwright-report/
 test-results/
 
-# Local environment and secrets; keep configuration templates
+# Private configuration; keep safe templates
 .env
-.env.*
-*.env
 .env.example
+/backend/private/
+/backend/public/uploads/
+/ai-service/models/
+/best.pt
 
+# Restored test sources remain outside the application checkout
+/backend/test/
+/frontend/test/
+/frontend/test-support/
+/ai-service/tests/
 
-# Logs and temporary files
+# Keep selected architecture docs and the one official report
+/docs/*
+
+# Logs and local metadata
 logs/
 *.log
 *.pid
@@ -46,25 +58,3 @@ logs/
 .stylelintcache
 .DS_Store
 Thumbs.db
-
-# Unused checkpoint at repository root
-/best.pt
-
-# Local tests and test helpers
-test/
-tests/
-test-support/
-
-# Frontend QA and development scripts
-/frontend/scripts/
-
-# Backend optional development/test scripts; retain database maintenance
-/backend/scripts/
-/docs/
-/ai-service/tests/
-/backend/test/
-
-/frontend/test/
-/frontend/scripts/
-output/
-tmp/

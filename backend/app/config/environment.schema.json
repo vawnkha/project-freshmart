@@ -70,8 +70,8 @@
     "unit": "không"
   },
   "CORS_ORIGINS": {
-    "default": "http://localhost:3001,http://127.0.0.1:3001",
-    "description": "Danh sách origin cách nhau bằng dấu phẩy; phải khai báo ở production.",
+    "default": "http://localhost:3001,http://127.0.0.1:3001,http://localhost:4173,http://127.0.0.1:4173",
+    "description": "Danh sách origin cách nhau bằng dấu phẩy; mặc định hỗ trợ Vite dev (3001) và preview (4173); phải khai báo ở production.",
     "scope": "CORS",
     "type": "origins",
     "unit": "không"

@@ -6,6 +6,7 @@ const RbacService = require("./rbac.service");
 const OutboxService = require("./outbox.service");
 const ApiError = require("../api-error");
 const { protectAdminAccount } = require("./admin-protection.service");
+const { ACTIVATION_TTL_MS, activationEvents } = require('../utils/activation.util');
 
 class UsersService {
   constructor(client) {
@@ -47,7 +48,7 @@ class UsersService {
       .createHash("sha256")
       .update(rawToken)
       .digest("hex");
-    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    const expiresAt = new Date(Date.now() + ACTIVATION_TTL_MS);
     if (data.password) {
       const salt = await bcrypt.genSalt(10);
       data.password = await bcrypt.hash(data.password, salt);
@@ -79,7 +80,7 @@ class UsersService {
             name: data.name,
             activationLink: `${baseUrl}/api/users/activate/${insertedId}?token=${rawToken}`,
           },
-          { session, idempotencyKey: `activation:${insertedId}` },
+          { session, idempotencyKey: `activation:${insertedId}:${tokenHash}` },
         );
       });
     } finally {
@@ -90,6 +91,40 @@ class UsersService {
 
   async findByEmail(email) {
     return this.User.findOne({ email });
+  }
+
+  async resendActivation(email) {
+    const session = this.client.startSession();
+    try {
+      await session.withTransaction(async () => {
+        const user = await this.User.findOne({ email, status: 'pending' }, { session });
+        if (!user) return;
+        // Public signup creates only customers. Staff/Admin activation stays
+        // within the existing administrator-controlled provisioning policy.
+        const roleId = ObjectId.isValid(user.role_id) ? new ObjectId(user.role_id) : null;
+        const role = await this.client.db().collection('roles').findOne(roleId ? { _id: roleId } : { code: user.role || 'user' }, { session });
+        if (!role || role.code !== 'user' || role.status !== 'active' || (user.role && user.role !== 'user')) return;
+        await this.User.updateOne({ _id: user._id }, { $inc: { referenceVersion: 1 } }, { session });
+        const events = activationEvents(user._id), outbox = this.outbox.Outbox;
+        if (await outbox.findOne({ ...events, $or: [{ status: 'processing' }, { lockedAt: { $exists: true } }] }, { session })) return;
+        const now = new Date(), recent = await outbox.find({ ...events, createdAt: { $gte: new Date(+now - 3600000) } }, { session }).sort({ createdAt: -1 }).toArray();
+        // Silent account throttling keeps the public response identical.
+        if (recent.length >= 3 || (recent[0] && +now - +recent[0].createdAt < 60000)) return;
+        const rawToken = crypto.randomBytes(32).toString('hex'), tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+        const expiresAt = new Date(+now + ACTIVATION_TTL_MS);
+        await outbox.updateMany({ ...events, status: 'pending' }, {
+          $set: { status: 'processed', processedAt: now, updatedAt: now, skipReason: 'activation_superseded' },
+          $unset: { lockedAt: '', lastError: '' },
+        }, { session });
+        await this.User.updateOne({ _id: user._id, status: 'pending' }, {
+          $set: { activation_token: tokenHash, activation_token_expires: expiresAt, updated_at: now },
+        }, { session });
+        await this.outbox.enqueue('mail.activation', {
+          to: user.email, name: user.name,
+          activationLink: `${read('APP_URL')}/api/users/activate/${user._id}?token=${rawToken}`,
+        }, { session, idempotencyKey: `activation:${user._id}:${tokenHash}` });
+      });
+    } finally { await session.endSession(); }
   }
 
   async activateByUserIdAndToken(userId, rawToken) {
@@ -231,6 +266,37 @@ class UsersService {
     return await this.find({});
   }
 
+  async customerExportRows() {
+    const rows = await this.User.aggregate([
+      { $project: { name: 1, email: 1, phone: 1, address: 1, city: 1, role: 1, role_id: 1 } },
+      { $lookup: {
+        from: "addresses", let: { userId: "$_id" },
+        pipeline: [
+          { $match: { $expr: { $eq: ["$user_id", "$$userId"] } } },
+          { $sort: { is_default: -1, created_at: -1, _id: -1 } },
+          { $limit: 1 },
+          { $project: { _id: 0, phone: 1, address_line: 1, city: 1 } },
+        ],
+        as: "shippingAddresses",
+      } },
+    ]).toArray();
+    const rbac = new RbacService(this.client);
+    const text = value => typeof value === "string" ? value.trim() : "";
+    const customers = await Promise.all(rows.map(async row => {
+      // Resolve the same effective role as the account list, including role_id.
+      const role = await rbac.resolveRoleForUser(row);
+      if (role?.code !== "user") return null;
+      const shipping = row.shippingAddresses[0] || {};
+      const profileAddress = text(row.address);
+      const line = profileAddress || text(shipping.address_line);
+      const city = profileAddress ? text(row.city) : text(shipping.city) || text(row.city);
+      const address = line && city && !line.toLocaleLowerCase('vi').endsWith(city.toLocaleLowerCase('vi'))
+        ? `${line}, ${city}` : line || city;
+      return { _id: row._id, name: row.name || "", email: row.email || "", phone: text(row.phone) || text(shipping.phone), address };
+    }));
+    return customers.filter(Boolean);
+  }
+
   async update(id, payload, options = {}) {
     const update = this.extractData(payload, { includeCreatedAt: false });
     if (update.role_id !== undefined || update.role !== undefined) {
@@ -259,7 +325,9 @@ class UsersService {
   }
 
   async delete(id, options = {}) {
-    return this.deletion.remove("users", id, options);
+    const result = await this.deletion.remove("users", id, options);
+    if (result) require('../utils/socket.util').disconnectUserSessions(id);
+    return result;
   }
 }
 

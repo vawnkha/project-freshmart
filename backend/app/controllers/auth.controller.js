@@ -26,7 +26,7 @@ exports.login = async (req, res, next) => {
       return next(new ApiError(401, "Email hoặc mật khẩu không đúng"));
     }
     if (user.status === "pending") {
-      return next(new ApiError(403, "Tài khoản chưa được kích hoạt"));
+      return next(new ApiError(403, "Tài khoản chưa được kích hoạt", 'ACCOUNT_PENDING'));
     }
     if (user.status === "blocked") {
       return next(

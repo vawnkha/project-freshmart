@@ -2,6 +2,7 @@ const { encryptOutboxPayload } = require("../utils/outbox-crypto.util");
 
 class OutboxService {
   constructor(client) {
+    this.client = client;
     this.Outbox = client.db().collection("outbox_events");
   }
 
@@ -11,6 +12,11 @@ class OutboxService {
       throw new Error("Outbox idempotencyKey is required");
     }
     const now = new Date();
+    const { userReferences } = require('../utils/user-reference.util');
+    const authId = require('../utils/activation.util').authenticationUserId({ type, idempotencyKey });
+    const references = userReferences(payload).map(id => ({ collection: 'users', id }));
+    if (authId) references.push({ collection: 'users', id: authId });
+    const write = async session => {
     await this.Outbox.updateOne(
       { idempotencyKey },
       {
@@ -25,12 +31,16 @@ class OutboxService {
           updatedAt: now,
         },
       },
-      { upsert: true, session: options.session },
+      { upsert: true, session },
     );
     return this.Outbox.findOne(
       { idempotencyKey },
-      { session: options.session },
+      { session },
     );
+    };
+    if (!references.length) return write(options.session);
+    const ResourceDeletionService = require('./resource-deletion.service');
+    return new ResourceDeletionService(this.client).withReferences(references, write, { session: options.session });
   }
 }
 

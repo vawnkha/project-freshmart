@@ -96,6 +96,7 @@
 .subscription-picker-results [role="alert"] { color:var(--danger); }
 .subscription-product { display:grid; grid-template-columns:64px minmax(0,1fr) 155px auto; gap:var(--space-3,12px); align-items:center; min-width:0; border-top:1px solid var(--line); padding-top:var(--space-4,16px); }
 .subscription-product--no-image { grid-template-columns:minmax(0,1fr) 155px auto; }
+.subscription-product > .sage-button { white-space:nowrap; min-width:max-content; justify-self:end; }
 .subscription-product img { object-fit:contain; background:var(--mist); border-radius:var(--radius-input); }
 .subscription-product-copy { min-width:0; overflow-wrap:anywhere; }
 .subscription-product-copy p { font-size:14px; margin:var(--space-1,4px) 0 0; }

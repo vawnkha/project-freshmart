@@ -25,16 +25,16 @@ const kpis = computed(() => {
       tip: "Tổng giá trị đơn tại mốc hoàn thành, đã trừ giảm giá và cộng phí giao thu khách. Hủy/hoàn sau hoàn thành được đảo tại mốc hủy/hoàn.",
     },
     {
-      label: "Giá vốn hàng đã bán",
-      value: f?.cogs,
-      display: money(f?.cogs),
+      label: "Tổng chi phí",
+      value: f?.totalExpenses,
+      display: money(f?.totalExpenses),
       icon: "fa-boxes-stacked",
       change: f?.cogsGrowth,
       neutralChange: true,
       note: f?.missingCosts
         ? `${f.missingCosts} phát sinh thiếu giá vốn`
-        : "Theo giá nhập lô lúc bán",
-      tip: "Tổng số lượng × giá nhập trong snapshot phân bổ lô, trừ giá vốn đảo ghi nhận. Giá vốn không phải tổng chi phí; thiếu phân bổ thì không suy đoán.",
+        : "Giá vốn hàng đã bán trong kỳ",
+      tip: "Tổng chi phí = giá vốn hàng đã bán: số lượng × giá nhập trong snapshot phân bổ lô, trừ phần đảo ghi nhận. Không cộng giá trị phiếu nhập kho; thiếu giá vốn thì không suy đoán.",
     },
     {
       label: "Lãi gộp tạm tính",
@@ -42,8 +42,8 @@ const kpis = computed(() => {
       display: money(f?.profit),
       icon: "fa-coins",
       change: f?.profitGrowth,
-      note: "Trước chi phí vận hành, giao hàng",
-      tip: "Giữ nguyên công thức: doanh thu ghi nhận trừ giá vốn. Chưa trừ chi phí vận hành, giao hàng thực tế và phí thanh toán, nên chưa phải lợi nhuận ròng.",
+      note: "Doanh thu trừ tổng chi phí (giá vốn)",
+      tip: "Lãi gộp tạm tính = doanh thu ghi nhận trừ tổng chi phí (giá vốn hàng đã bán), chưa phải lợi nhuận ròng.",
     },
     {
       label: "Tổng đơn hàng",

@@ -2,6 +2,8 @@ const ApiError = require("../api-error");
 const InventoryBatchRepository = require("../repositories/inventory-batch.repository");
 const InventoryStockService = require("./inventory-stock.service");
 const { classifyExpiry, normalizeExpiryDate } = require("../utils/expiry.util");
+const { buildBatchStockGroup } = require("../utils/inventory-query.util");
+const { warehouseProductStages } = require("../utils/warehouse-product.util");
 
 class InventoryBatchService {
   constructor(client) {
@@ -29,6 +31,24 @@ class InventoryBatchService {
 
   async findById(id) {
     return this.repository.findById(id);
+  }
+
+  async exportRows(now = new Date()) {
+    const { $group } = buildBatchStockGroup(now);
+    const rows = await this.repository.collection().aggregate([
+      ...warehouseProductStages('inventoryItemId'),
+      { $group: { ...$group, _id: '$_id', batch: { $first: '$$ROOT' } } },
+      { $replaceWith: { $mergeObjects: ['$batch', {
+        quantity: '$quantity', availableQuantity: '$availableQuantity', lockedQuantity: '$lockedQuantity', expiredQuantity: '$expiredQuantity',
+      }] } },
+      { $project: {
+        _id: 1, inventoryItemId: 1, itemCode: 1, itemName: 1, batchNumber: 1,
+        unit: 1, quantity: 1, availableQuantity: 1, lockedQuantity: 1, expiredQuantity: 1,
+        status: 1, importPrice: 1, expiryDate: 1, importedAt: 1, createdAt: 1, warehouseLocation: 1,
+      } },
+      { $sort: { itemCode: 1, expiryDate: 1, batchNumber: 1, _id: 1 } },
+    ]).toArray();
+    return rows.map(row => ({ ...row, ...classifyExpiry(row.expiryDate instanceof Date ? row.expiryDate : null, now) }));
   }
 
   async setLocked(id, locked) {
@@ -76,6 +96,8 @@ class InventoryBatchService {
       const expiry = classifyExpiry(expiryDate);
       const db = this.stockService.client.db();
       const history = { action: "expiry_corrected", before: batch.expiryDate, after: expiryDate, reason: payload.reason, actorId: require("../utils/inventory-query.util").toObjectId(user?.id || user?._id), at: new Date() };
+      if (history.actorId) await new (require("./resource-deletion.service"))(this.stockService.client)
+        .withReferences([{ collection: "users", id: history.actorId }], async () => {}, { session });
       await db.collection("inventory_batches").updateOne({ _id: batch._id }, {
         $set: { expiryDate, updatedAt: new Date() }, $push: { history },
       }, { session });

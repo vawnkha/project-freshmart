@@ -1,4 +1,14 @@
 <script setup>
+import AdminEmptyState from '@/components/admin/common/AdminEmptyState.vue';
+import AdminPageHeading from '@/components/admin/common/AdminPageHeading.vue';
+import AdminPanel from '@/components/admin/common/AdminPanel.vue';
+import AdminPanelBody from '@/components/admin/common/AdminPanelBody.vue';
+import AdminPanelHeader from '@/components/admin/common/AdminPanelHeader.vue';
+import AdminStatRow from '@/components/admin/common/AdminStatRow.vue';
+import AdminTable from '@/components/admin/common/AdminTable.vue';
+import AdminTableRegion from '@/components/admin/common/AdminTableRegion.vue';
+import AdminToolbar from '@/components/admin/common/AdminToolbar.vue';
+
 import { adminAlert } from '@/services/admin-dialog.service';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
@@ -253,47 +263,23 @@ onMounted(fetchOrders);
 
 <template>
   <div class="admin-page admin-orders-page">
-    <div class="admin-page-title admin-page-title--stack">
-      <h1>Quản lý đơn hàng</h1>
-      <p>Danh sách tất cả đơn hàng</p>
-    </div>
+    <AdminPageHeading stacked title="Quản lý đơn hàng" description="Danh sách tất cả đơn hàng" />
 
-    <div class="admin-stat-row admin-stat-row--orders">
-      <div class="admin-stat-card">
-        <div class="admin-stat-card__label">Tổng đơn hàng</div>
-        <div class="admin-stat-card__value">{{ totalOrders }}</div>
-      </div>
+    <AdminStatRow class="admin-stat-row--orders" :items="[
+        { label: 'Tổng đơn hàng', value: totalOrders },
+        { label: 'Chờ xác nhận', value: pendingOrders },
+        { label: 'Đang giao', value: shippingOrders },
+        { label: 'Hoàn thành', value: completedOrders },
+      ]" />
 
-      <div class="admin-stat-card">
-        <div class="admin-stat-card__label">Chờ xác nhận</div>
-        <div class="admin-stat-card__value">{{ pendingOrders }}</div>
-      </div>
-
-      <div class="admin-stat-card">
-        <div class="admin-stat-card__label">Đang giao</div>
-        <div class="admin-stat-card__value">{{ shippingOrders }}</div>
-      </div>
-
-      <div class="admin-stat-card">
-        <div class="admin-stat-card__label">Hoàn thành</div>
-        <div class="admin-stat-card__value">{{ completedOrders }}</div>
-      </div>
-    </div>
-
-    <section class="admin-panel admin-panel--orders">
-      <div class="admin-panel__header admin-panel__header--flex">
-        <div>
-          <div class="admin-panel__header-title">Danh sách đơn hàng</div>
-          <div class="admin-panel__header-subtitle">
-            Trang quản lý đơn hàng cho phép admin xác nhận, xem và theo dõi đơn
-            hàng.
-          </div>
-        </div>
-
-        <button class="admin-btn admin-btn--secondary" :disabled="loading || !!actionBusy" @click="fetchOrders">
+    <AdminPanel class="admin-panel--orders">
+      <AdminPanelHeader flex title="Danh sách đơn hàng" subtitle=" Trang quản lý đơn hàng cho phép admin xác nhận, xem và theo dõi đơn hàng. ">
+        <template #actions>
+          <button class="admin-btn admin-btn--secondary" :disabled="loading || !!actionBusy" @click="fetchOrders">
           Làm mới
         </button>
-      </div>
+        </template>
+      </AdminPanelHeader>
 
       <p v-if="orderActionNotice" class="admin-order-action-notice" role="status">{{ orderActionNotice }}</p>
       <p v-if="loadError" class="admin-alert admin-alert--danger" role="alert">{{ loadError }}</p>
@@ -309,8 +295,8 @@ onMounted(fetchOrders);
         </ul>
       </div>
 
-      <div class="admin-panel__body">
-        <div class="row admin-toolbar">
+      <AdminPanelBody>
+        <AdminToolbar class="row">
           <div class="col-md-6 col-lg-6">
             <input
               v-model="keyword"
@@ -344,18 +330,18 @@ onMounted(fetchOrders);
               <option value="refunded">Đã hoàn tiền</option>
             </select>
           </div>
-        </div>
+        </AdminToolbar>
 
-        <div v-if="loading" class="admin-empty-state">
+        <AdminEmptyState v-if="loading">
           Đang tải dữ liệu đơn hàng...
-        </div>
+        </AdminEmptyState>
 
-        <div v-else-if="!filteredOrders.length" class="admin-empty-state">
+        <AdminEmptyState v-else-if="!filteredOrders.length">
           Không có đơn hàng phù hợp
-        </div>
+        </AdminEmptyState>
 
-        <div v-else class="table-responsive">
-          <table class="admin-table admin-table--orders">
+        <AdminTableRegion v-else>
+          <AdminTable class="admin-table--orders">
             <thead>
               <tr>
                 <th>ID</th>
@@ -481,16 +467,16 @@ onMounted(fetchOrders);
               </tr>
               </template>
             </tbody>
-          </table>
+          </AdminTable>
 
           <AdminPagination
             v-model="currentPage"
             :total-items="filteredOrders.length"
             :page-size="pageSize"
           />
-        </div>
-      </div>
-    </section>
+        </AdminTableRegion>
+      </AdminPanelBody>
+    </AdminPanel>
 
     <div v-if="cancelTarget" class="admin-modal-mask" @click.self="closeCancelModal">
       <div ref="cancelDialog" class="admin-modal admin-modal--order admin-order-cancel-modal" role="dialog" aria-modal="true" aria-labelledby="cancel-order-title" aria-describedby="cancel-order-description" tabindex="-1">
@@ -596,8 +582,8 @@ onMounted(fetchOrders);
             </div>
           </div>
 
-          <div class="table-responsive">
-            <table class="admin-table admin-table--orders">
+          <AdminTableRegion>
+            <AdminTable class="admin-table--orders">
               <thead>
                 <tr>
                   <th>#</th>
@@ -620,8 +606,8 @@ onMounted(fetchOrders);
                   <td>{{ formatPrice(sub.subtotal) }}</td>
                 </tr>
               </tbody>
-            </table>
-          </div>
+            </AdminTable>
+          </AdminTableRegion>
         </div>
       </div>
     </div>

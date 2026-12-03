@@ -40,7 +40,7 @@ defineProps({
           >Thu trừ hoàn khách
           <DashboardHint
             label="Thu trừ hoàn khách"
-            text="Tiền thu theo paid_at trừ tiền hoàn theo refunded_at. Chưa trừ phí thanh toán, tiền trả nhà cung cấp hoặc chi phí khác; không đồng nghĩa lợi nhuận hay dòng tiền ròng toàn doanh nghiệp." /></span
+            text="Tiền thu theo paid_at trừ tiền hoàn theo refunded_at; không đồng nghĩa với lợi nhuận hoặc toàn bộ dòng tiền của cửa hàng." /></span
         ><strong>{{ money(cash.net) }}</strong
         ><small>Theo giao dịch đã ghi nhận</small>
       </div></template
@@ -89,26 +89,6 @@ defineProps({
           ><strong>{{ money(point.value) }}</strong>
         </li>
       </ul>
-    </details>
-    <details class="fm-more">
-      <summary>
-        Chi phí & công nợ
-        <span class="fm-summary-note">Chưa có sổ ghi nhận</span>
-      </summary>
-      <dl class="fm-inline-metrics">
-        <div>
-          <dt>Chi phí vận hành</dt>
-          <dd>Chưa có dữ liệu</dd>
-        </div>
-        <div>
-          <dt>Tiền trả nhà cung cấp</dt>
-          <dd>Chưa có sổ thanh toán</dd>
-        </div>
-        <div>
-          <dt>Công nợ phải thu / phải trả</dt>
-          <dd>Chưa được hỗ trợ</dd>
-        </div>
-      </dl>
     </details>
     <div
       v-if="orders?.reconciliationStatuses.length"

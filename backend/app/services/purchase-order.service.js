@@ -42,8 +42,26 @@ class PurchaseOrderService {
     return makePurchaseCode();
   }
 
-  getActorId(user, payload = {}) {
-    return toObjectId(user?.id || user?._id || payload.createdBy) || null;
+  getActorId(user) {
+    return toObjectId(user?.id || user?._id) || null;
+  }
+
+  async withCreatorNames(orders) {
+    const ids = [...new Set(orders.map(order =>
+      toObjectId(order.createdBy)?.toHexString(),
+    ).filter(Boolean))].map(id => toObjectId(id));
+    const users = ids.length ? await this.client.db().collection("users").find(
+      { _id: { $in: ids } }, { projection: { name: 1 } },
+    ).toArray() : [];
+    const names = new Map(users.map(user => {
+      const name = typeof user.name === "string" ? user.name.trim() : "";
+      return [String(user._id), name && !ObjectId.isValid(name) ? name : "Không xác định"];
+    }));
+    // Resolve the existing reference for display only; never rewrite historical receipts.
+    return orders.map(order => ({
+      ...order,
+      createdByName: names.get(toObjectId(order.createdBy)?.toHexString()) || "Không xác định",
+    }));
   }
 
   async normalizeItems(items = []) {
@@ -91,6 +109,8 @@ class PurchaseOrderService {
 
   async extractData(payload = {}, user = null, options = {}) {
     const includeCreatedAt = options.includeCreatedAt !== false;
+    const createdBy = includeCreatedAt ? this.getActorId(user) : undefined;
+    if (includeCreatedAt && !createdBy) throw new ApiError(401, "Vui lòng đăng nhập");
     const now = new Date();
     const data = {
       purchaseCode:
@@ -101,7 +121,7 @@ class PurchaseOrderService {
         payload.supplierId !== undefined
           ? toObjectId(payload.supplierId)
           : undefined,
-      createdBy: includeCreatedAt ? this.getActorId(user, payload) : undefined,
+      createdBy,
       note:
         payload.note !== undefined ? String(payload.note).trim() : undefined,
       updatedAt: now,
@@ -137,13 +157,19 @@ class PurchaseOrderService {
   }
 
   async find(query = {}) {
-    return this.repository.findList(this.buildFilter(query), {
+    return this.withCreatorNames(await this.repository.findList(this.buildFilter(query), {
       sort: { createdAt: -1 },
-    });
+    }));
   }
 
   async findById(id) {
-    return this.repository.findById(id);
+    const order = await this.repository.findById(id);
+    if (!order) return null;
+    const supplier = await this.client.db().collection('suppliers').findOne(
+      { _id: toObjectId(order.supplierId) },
+      { projection: { name: 1, code: 1, address: 1, phone: 1, email: 1 } },
+    );
+    return (await this.withCreatorNames([{ ...order, supplier }]))[0];
   }
 
   async create(payload, user) {
@@ -157,11 +183,12 @@ class PurchaseOrderService {
 
     for (let attempt = 0; attempt < 5; attempt++) {
       try {
-        return await this.deletion.withReferences(this.deletion.referencesFor("purchase_orders", data),
+        const created = await this.deletion.withReferences(this.deletion.referencesFor("purchase_orders", data),
           async (session) => {
             await this.assertActiveItems(data.items, session);
             return this.repository.create(data, { session });
           });
+        return (await this.withCreatorNames([created]))[0];
       } catch (error) {
         if (!isPurchaseCodeCollision(error)) throw error;
         if (!generated) throw new ApiError(400, "purchaseCode da ton tai", "DUPLICATE_PURCHASE_CODE");
@@ -202,13 +229,14 @@ class PurchaseOrderService {
       }
     }
 
-    return this.deletion.withReferences(this.deletion.referencesFor("purchase_orders", data),
+    const updated = await this.deletion.withReferences(this.deletion.referencesFor("purchase_orders", data),
       async (session) => {
         const updated = await this.repository.updateDraftById(id, data, { session });
         await this.assertActiveItems(data.items, session);
         if (!updated) throw new ApiError(409, "Phieu nhap khong con o trang thai draft");
         return updated;
       });
+    return (await this.withCreatorNames([updated]))[0];
   }
 
   async confirmImport(id, user) {
@@ -248,6 +276,7 @@ class PurchaseOrderService {
         );
         result = { purchaseOrder: updated, imported };
       });
+      if (result) result.purchaseOrder = (await this.withCreatorNames([result.purchaseOrder]))[0];
       return result;
     } finally {
       await session.endSession();
@@ -271,7 +300,7 @@ class PurchaseOrderService {
       updatedAt: new Date(),
     });
     if (!updated) throw new ApiError(409, "Phieu nhap khong con o trang thai draft");
-    return updated;
+    return (await this.withCreatorNames([updated]))[0];
   }
 }
 

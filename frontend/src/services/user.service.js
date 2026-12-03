@@ -10,10 +10,9 @@ class UserService {
     return res.data;
   }
 
-  async activateAccount(userId, token) {
-    const res = await this.api.get(`/activate/${userId}`, {
-      params: { token },
-    });
+
+  async resendActivation(email) {
+    const res = await this.api.post('/resend-activation', { email });
     return res.data;
   }
 
@@ -25,6 +24,10 @@ class UserService {
   async getUserById(id) {
     const res = await this.api.get(`/${id}`);
     return res.data;
+  }
+
+  async getCustomerExportRows() {
+    return (await this.api.get('/export-customers')).data;
   }
 
   async getProfile() {

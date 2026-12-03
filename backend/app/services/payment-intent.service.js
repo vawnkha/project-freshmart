@@ -13,7 +13,7 @@ class PaymentIntentService {
     this.PaymentIntent = client.db().collection("payment_intents");
   }
 
-  async create(data) {
+  async create(data, { beforeCreate } = {}) {
     const document = {
       paypalOrderId: String(data.paypalOrderId),
       ...(data.subscriptionRunId ? { subscriptionRunId: toObjectId(data.subscriptionRunId) } : {}),
@@ -39,6 +39,7 @@ class PaymentIntentService {
       { collection: "shipping_methods", id: document.shippingMethodId },
     ];
     const result = await this.deletion.withReferences(references, async (session) => {
+      if (beforeCreate) await beforeCreate(session);
       if (document.discountCode) {
         const discount = await this.deletion.db.collection("discounts").findOne({ code: document.discountCode }, { session });
         if (!discount) throw new ApiError(409, "Mã giảm giá không còn tồn tại.", "REFERENCE_NOT_FOUND");

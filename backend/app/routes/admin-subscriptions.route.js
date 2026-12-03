@@ -8,6 +8,9 @@ const router = express.Router();
 router.use(auth, auth.authorizePermissions("admin:access", "order:read:any"));
 router.get("/summary", controller.summary);
 router.get("/runs", validate({ query: listQuery }), controller.adminRuns);
+router.post("/runs/:id/check", auth.authorizePermissions("order:update"), validate({
+  params: z.object({ id }), body: z.object({}).strict(),
+}), controller.adminCheck);
 router.post("/runs/:id/:action", auth.authorizePermissions("order:update"), validate({
   params: z.object({ id, action: z.enum(["retry", "skip"]) }), body: z.object({ reason: z.string().trim().min(1).max(500) }).strict(),
 }), controller.adminAction);

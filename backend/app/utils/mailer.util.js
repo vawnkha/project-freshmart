@@ -15,7 +15,7 @@ function escapeHtml(value) {
   );
 }
 
-function createTransporter() {
+function createTransporter(options = {}) {
   const user = read("MAIL_USER");
   const pass = read("MAIL_APP_PASSWORD");
 
@@ -28,10 +28,12 @@ function createTransporter() {
   return nodemailer.createTransport({
     service: "gmail",
     auth: { user, pass },
+    ...options,
   });
 }
 async function sendActivationEmail({ to, name, activationLink, messageId }) {
-  const transporter = createTransporter();
+  // Keep activation SMTP timeouts below the outbox's five-minute lease.
+  const transporter = createTransporter({ connectionTimeout: 30000, greetingTimeout: 10000, socketTimeout: 60000 });
 
   const from = `Fresh Mart <${read("MAIL_USER")}>`;
   const subject = "Kích hoạt tài khoản của bạn";
@@ -60,7 +62,7 @@ async function sendResetPasswordEmail({
   expiresMinutes,
   messageId,
 }) {
-  const transporter = createTransporter();
+  const transporter = createTransporter({ connectionTimeout: 30000, greetingTimeout: 10000, socketTimeout: 60000 });
 
   const from = `Fresh Mart <${read("MAIL_USER")}>`;
   const subject = "Đặt lại mật khẩu";

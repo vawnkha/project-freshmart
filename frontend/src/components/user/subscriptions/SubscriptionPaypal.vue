@@ -15,6 +15,11 @@ const storageKey = `subscription-paypal:${auth.userId}:${props.runId}`;
 const pendingId = ref(sessionStorage.getItem(storageKey) || props.paypalOrderId || '');
 const terminal = ref(false);
 let disposed = false, buttons;
+function waitForStock(cause) {
+  if (cause.response?.data?.code !== 'SUBSCRIPTION_WAITING_STOCK') return false;
+  sessionStorage.removeItem(storageKey); pendingId.value = ''; terminal.value = true; emit('settled');
+  return true;
+}
 async function capture(id) {
   const context = captureAuthRequestContext();
   if (busy.value || terminal.value || String(auth.userId) !== sourceOwner || !context?.isCurrent()) return;
@@ -25,8 +30,14 @@ async function capture(id) {
   } catch (cause) {
     if (!disposed && context.isCurrent()) {
       error.value = userError(cause, 'Chưa xác định kết quả thanh toán. Kiểm tra lại giao dịch này để tránh trả tiền hai lần.');
-      if (cause.response?.data?.code === 'PAYPAL_PAYMENT_TERMINAL') {
+      if (waitForStock(cause)) {
+        // The backend retired every uncaptured intent before returning this code.
+      } else if (cause.response?.data?.code === 'PAYPAL_PAYMENT_TERMINAL') {
         sessionStorage.removeItem(storageKey); pendingId.value = ''; terminal.value = true; emit('settled');
+      } else if (['PAYPAL_CHECKOUT_CHANGED', 'PAYPAL_INTENT_EXPIRED'].includes(cause.response?.data?.code)) {
+        // These codes require backend/provider proof that the old intent can
+        // no longer capture. Ambiguous failures retain the recovery token.
+        sessionStorage.removeItem(storageKey); pendingId.value = '';
       }
     }
   } finally { if (!disposed) busy.value = false; }
@@ -41,8 +52,8 @@ async function open() {
     buttons = paypal.Buttons({
       createOrder: async () => {
         if (disposed || !context.isCurrent() || pendingId.value || terminal.value) throw new Error('Giao dịch hoặc phiên tài khoản đã thay đổi. Hãy kiểm tra giao dịch đang xử lý.');
-        const result = await subscriptions.createPaypal(props.runId);
-        return result.id;
+        try { const result = await subscriptions.createPaypal(props.runId); return result.id; }
+        catch (cause) { if (!disposed && context.isCurrent()) waitForStock(cause); throw cause; }
       },
       onApprove: async data => { if (!disposed && context.isCurrent()) await capture(data.orderID); },
       onCancel: () => { if (!disposed) error.value = 'Bạn đã dừng phê duyệt PayPal. Chưa tự động thu tiền.'; },

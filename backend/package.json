@@ -7,18 +7,15 @@
   "type": "commonjs",
   "main": "server.js",
   "scripts": {
-    "demo:subscription-stock": "node scripts/demo-subscription-stock.cjs",
     "start": "nodemon server.js",
-    "test": "node --test",
-    "lint": "eslint app app.js server.js scripts test",
+    "lint": "eslint app app.js server.js scripts",
     "uploads:audit": "node scripts/cleanup-uploads.js --dry-run",
     "uploads:cleanup": "node scripts/cleanup-uploads.js --cleanup",
     "migrate:product-ownership": "node scripts/migrate-product-ownership.js",
     "migrate:inventory-expiry": "node scripts/migrate-inventory-expiry.js",
     "migrate:security-indexes": "node scripts/migrate-security-indexes.js",
     "migrate:product-technical-specs": "node scripts/migrate-product-technical-specs.js",
-    "migrate:subscriptions": "node scripts/migrate-subscriptions.js",
-    "test:integration:isolated": "node scripts/run-isolated-regression.js"
+    "migrate:subscriptions": "node scripts/migrate-subscriptions.js"
   },
   "dependencies": {
     "axios": "^1.20.0",

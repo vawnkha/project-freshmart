@@ -1,4 +1,9 @@
 <script setup>
+import AdminPageHeading from '@/components/admin/common/AdminPageHeading.vue';
+import AdminPanel from '@/components/admin/common/AdminPanel.vue';
+import AdminPanelBody from '@/components/admin/common/AdminPanelBody.vue';
+import AdminPanelHeader from '@/components/admin/common/AdminPanelHeader.vue';
+
 import { adminAlert } from '@/services/admin-dialog.service';
 import { onMounted, reactive, ref } from "vue";
 import { useSchemaForm } from "@/composables/useSchemaForm";
@@ -132,13 +137,13 @@ onMounted(fetchCategories);
 
 <template>
   <div>
-    <div class="admin-page-title">Thêm sản phẩm</div>
+    <AdminPageHeading>Thêm sản phẩm</AdminPageHeading>
 
-    <section class="admin-panel">
-      <div class="admin-panel__header">Thêm sản phẩm</div>
+    <AdminPanel>
+      <AdminPanelHeader>Thêm sản phẩm</AdminPanelHeader>
       <p class="admin-note">Sản phẩm mới được lưu ở trạng thái Ẩn. Hồ sơ kho được tạo tự động với tồn kho bằng 0.</p>
 
-      <div class="admin-panel__body">
+      <AdminPanelBody>
         <form class="admin-form" @submit.prevent="submitForm">
           <div class="admin-form__row">
             <label class="admin-form__label">Tên sản phẩm *</label>
@@ -269,7 +274,7 @@ onMounted(fetchCategories);
             </button>
           </div>
         </form>
-      </div>
-    </section>
+      </AdminPanelBody>
+    </AdminPanel>
   </div>
 </template>

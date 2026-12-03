@@ -1,4 +1,12 @@
 <script setup>
+import AdminPageHeading from '@/components/admin/common/AdminPageHeading.vue';
+import AdminPanel from '@/components/admin/common/AdminPanel.vue';
+import AdminPanelBody from '@/components/admin/common/AdminPanelBody.vue';
+import AdminPanelHeader from '@/components/admin/common/AdminPanelHeader.vue';
+import AdminTable from '@/components/admin/common/AdminTable.vue';
+import AdminTableRegion from '@/components/admin/common/AdminTableRegion.vue';
+import AdminToolbar from '@/components/admin/common/AdminToolbar.vue';
+
 import { computed, onMounted, ref } from 'vue';
 import inventoryItemService from '@/services/inventory-item.service';
 import AdminPagination from '@/components/admin/common/AdminPagination.vue';
@@ -21,17 +29,17 @@ onMounted(load);
 </script>
 <template>
   <div>
-    <h1 class="admin-page-title">Kho hàng</h1>
-    <section class="admin-panel" :aria-busy="loading">
-      <div class="admin-panel__header">
+    <AdminPageHeading as="h1">Kho hàng</AdminPageHeading>
+    <AdminPanel :aria-busy="loading">
+      <AdminPanelHeader>
         <div class="admin-panel__header-title">Tồn kho sản phẩm</div>
         <button class="admin-btn admin-btn--secondary" :disabled="loading" @click="load">Làm mới</button>
-      </div>
-      <div class="admin-panel__body">
+      </AdminPanelHeader>
+      <AdminPanelBody>
         <p v-if="error" role="alert" class="admin-form__error">{{ error }}</p>
-        <div class="admin-toolbar"><input v-model="keyword" class="admin-toolbar__input" placeholder="Tìm mã hoặc tên sản phẩm" @input="page = 1" /></div>
-        <div class="table-responsive">
-          <table class="admin-table">
+        <AdminToolbar><input v-model="keyword" class="admin-toolbar__input" placeholder="Tìm mã hoặc tên sản phẩm" @input="page = 1" /></AdminToolbar>
+        <AdminTableRegion>
+          <AdminTable>
             <thead><tr><th>Mã sản phẩm</th><th>Tên sản phẩm</th><th>Đơn vị</th><th>Quy cách</th><th>Tổng tồn</th><th>Khả dụng</th><th>Giá nhập gần nhất</th><th></th></tr></thead>
             <tbody>
               <tr v-for="row in visible" :key="row._id">
@@ -47,10 +55,10 @@ onMounted(load);
               </tr>
               <tr v-if="!loading && !filtered.length"><td colspan="8">Không có sản phẩm phù hợp</td></tr>
             </tbody>
-          </table>
-        </div>
+          </AdminTable>
+        </AdminTableRegion>
         <AdminPagination v-model="page" :total-items="filtered.length" :page-size="12" />
-      </div>
-    </section>
+      </AdminPanelBody>
+    </AdminPanel>
   </div>
 </template>

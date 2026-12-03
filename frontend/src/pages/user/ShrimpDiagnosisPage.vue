@@ -218,11 +218,33 @@ onBeforeUnmount(resetSession);
         <SageButton v-if="selectedFile" variant="secondary" :disabled="analyzing" @click="clearImage">Xóa ảnh</SageButton>
         <p class="diagnosis-privacy">Khi nhấn phân tích, ảnh được gửi đến máy chủ và lưu riêng trong lịch sử tài khoản của bạn.</p>
         <p class="diagnosis-format">Chụp rõ tôm ở nơi đủ sáng. Camera được mở trên thiết bị hỗ trợ; máy tính vẫn có thể chọn tệp ảnh.</p>
+        <section class="diagnosis-upload-guide" aria-labelledby="diagnosis-upload-guide-title">
+          <h3 id="diagnosis-upload-guide-title">Hướng dẫn tải ảnh hợp lệ</h3>
+          <div class="diagnosis-upload-guide-groups">
+            <div class="diagnosis-upload-guide-group diagnosis-upload-guide-group--suitable">
+              <h4><i class="fa-solid fa-circle-check" aria-hidden="true"></i>Ảnh phù hợp</h4>
+              <ul>
+                <li>Ảnh chụp tôm thật, rõ nét và đủ ánh sáng.</li>
+                <li>Ảnh toàn thân hoặc cận cảnh đầu, mang, thân, vỏ tôm.</li>
+                <li>Ảnh thể hiện rõ dấu hiệu bệnh.</li>
+              </ul>
+            </div>
+            <div class="diagnosis-upload-guide-group diagnosis-upload-guide-group--unsuitable">
+              <h4><i class="fa-solid fa-circle-xmark" aria-hidden="true"></i>Ảnh không phù hợp</h4>
+              <ul>
+                <li>Ảnh người, động vật khác, đồ vật hoặc phong cảnh.</li>
+                <li>Hình vẽ, hình minh họa và bao bì sản phẩm.</li>
+                <li>Ảnh quá mờ, quá tối hoặc không rõ đối tượng.</li>
+              </ul>
+            </div>
+          </div>
+          <p class="diagnosis-upload-guide-note"><i class="fa-solid fa-circle-info" aria-hidden="true"></i><span>Mô hình AI chỉ được huấn luyện để phân loại ảnh tôm thuộc bốn nhóm chẩn đoán. Vui lòng cung cấp hình ảnh đúng đối tượng để hạn chế kết quả chẩn đoán sai lệch.</span></p>
+        </section>
+        <SageButton :disabled="!selectedFile || !auth.isLoggedIn" :loading="analyzing" @click="analyze">{{ analyzing ? 'Đang phân tích…' : 'Phân tích ảnh' }}</SageButton>
       </section>
       <section class="diagnosis-information" aria-labelledby="diagnosis-status-title">
         <h2 id="diagnosis-status-title">Phân tích bằng AI</h2>
         <p>Mô hình hiện tại phân loại toàn ảnh vào bốn lớp: đen mang, đốm đen, khỏe mạnh và đốm trắng. Mô hình không định vị vùng bệnh và không hỗ trợ AHPND.</p>
-        <SageButton :disabled="!selectedFile || !auth.isLoggedIn" :loading="analyzing" @click="analyze">{{ analyzing ? 'Đang phân tích…' : 'Phân tích ảnh' }}</SageButton>
         <p v-if="analyzing" role="status" class="diagnosis-limit">Đang gửi ảnh, chạy mô hình và lưu kết quả. Vui lòng chờ.</p>
         <p v-if="error" class="diagnosis-error" role="alert">{{ error }}</p>
         <DiagnosisResult v-if="result" :record="result" />
@@ -272,6 +294,18 @@ onBeforeUnmount(resetSession);
 </template>
 
 <style scoped>
+.diagnosis-upload-guide { margin-block: var(--space-6); text-align: left; font-size: 14px; line-height: 1.5; }
+.diagnosis-upload-guide h3 { margin: 0 0 var(--space-3); font: 700 18px/1.4 var(--font-display); }
+.diagnosis-upload-guide-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+.diagnosis-upload-guide-group { min-width: 0; padding: var(--space-3); border-radius: var(--radius-input); }
+.diagnosis-upload-guide-group--suitable { color: var(--success); background: var(--success-soft); }
+.diagnosis-upload-guide-group--unsuitable { color: var(--danger); background: var(--danger-soft); }
+.diagnosis-upload-guide-group h4 { display: flex; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-2); font: 700 14px/1.5 var(--font-body); color: inherit; }
+.diagnosis-upload-guide-group ul { margin: 0; padding-left: 18px; color: var(--text-primary); }
+.diagnosis-upload-guide-group li + li { margin-top: var(--space-2); }
+.diagnosis-upload-guide-note { display: flex; align-items: flex-start; gap: var(--space-2); margin: var(--space-3) 0 0; color: var(--text-secondary); }
+.diagnosis-upload-guide-note i { flex-shrink: 0; margin-top: 3px; color: var(--sage); }
+@media (max-width: 520px) { .diagnosis-upload-guide-groups { grid-template-columns: minmax(0, 1fr); } }
 .diagnosis-tabs, .diagnosis-actions, .diagnosis-pagination { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; }
 .diagnosis-tabs { margin-bottom: var(--space-6); }
 .diagnosis-upload .diagnosis-actions { justify-content: center; }
